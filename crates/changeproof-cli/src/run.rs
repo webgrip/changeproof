@@ -230,7 +230,7 @@ pub fn shell(dir: &Path, command: &str) -> Result<(bool, String)> {
 
 /// Rebuilds the video, Ploeg's report and the manifest of a package from its `evidence.json`, without
 /// running anything again: for a new layout, or after the recordings were made elsewhere.
-pub fn recompose(out: &Path, description: Option<&Path>) -> Result<()> {
+pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) -> Result<()> {
     let json = std::fs::read_to_string(out.join("evidence.json")).with_context(|| format!("{} holds no evidence.json", out.display()))?;
     let evidence = Evidence::parse(&json)?;
     let description = match description {
@@ -246,7 +246,14 @@ pub fn recompose(out: &Path, description: Option<&Path>) -> Result<()> {
     let saved: serde_json::Value =
         std::fs::read_to_string(out.join("film.json")).ok().and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
     let about: film::About = serde_json::from_value(saved["about"].clone()).unwrap_or_default();
-    let about = film::About { why: if description.is_empty() { about.why } else { film::why(&description) }, ..about };
+    let about = film::About {
+        title: title.map_or(about.title, str::to_owned),
+        why: if description.is_empty() { about.why } else { film::why(&description) },
+    };
+    std::fs::write(
+        out.join("film.json"),
+        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": saved["code"] }))? + "\n",
+    )?;
     let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
     std::fs::remove_file(out.join("proof.mp4")).ok();
     std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;

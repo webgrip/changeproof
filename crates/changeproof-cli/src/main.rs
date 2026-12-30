@@ -69,6 +69,9 @@ enum Command {
         /// The merge request's description, for its acceptance criteria.
         #[arg(long)]
         description: Option<PathBuf>,
+        /// The merge request's title for the film; the one the package has when left out.
+        #[arg(long)]
+        title: Option<String>,
     },
     /// Scan files of a package for secrets and denylisted text; exits 1 on any finding.
     Guard {
@@ -103,8 +106,8 @@ fn main() -> Result<ExitCode> {
                 run::Ending::WithoutProof => 3,
             }))
         }
-        Command::Compose { out, description } => {
-            run::recompose(&out, description.as_deref())?;
+        Command::Compose { out, description, title } => {
+            run::recompose(&out, description.as_deref(), title.as_deref())?;
             println!("{}", out.display());
             Ok(ExitCode::SUCCESS)
         }

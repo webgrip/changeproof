@@ -45,7 +45,7 @@ hashes in `manifest.json` show it.
 ## changeproof compose
 
 ```sh
-changeproof compose PACKAGE [--description mr.md]
+changeproof compose PACKAGE [--description mr.md] [--title TEXT]
 ```
 
 Rebuilds `proof.mp4`, `report.md`, `report.json` and `manifest.json` of a package from its `evidence.json`,
