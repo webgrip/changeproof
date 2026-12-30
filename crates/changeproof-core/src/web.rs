@@ -107,19 +107,47 @@ pub fn recorded(tests: &[Test], criteria: &BTreeMap<String, String>, _side: Side
 #[must_use]
 pub fn short_error(message: &str) -> String {
     let lines: Vec<&str> = message.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let compared = lines.iter().any(|l| l.starts_with("Expected") || l.starts_with("Received"));
-    if !compared && let Some(target) = lines.iter().find_map(|l| l.strip_prefix("- waiting for ")) {
-        return format!("the page never showed {target}");
+    let value = |prefix: &str| lines.iter().find(|l| l.starts_with(prefix)).and_then(|l| l.split_once(':')).map(|(_, v)| unquote(v.trim()));
+    if let (Some(expected), Some(received)) = (value("Expected"), value("Received")) {
+        return format!("expected {expected}, the page showed {received}");
     }
-    let pick: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|l| l.starts_with("Expected") || l.starts_with("Received") || l.starts_with("Error:") || l.starts_with("Timeout"))
-        .filter(|l| !l.starts_with("Error: expect(locator)") || lines.len() == 1)
-        .take(3)
-        .collect();
-    let text = if pick.is_empty() { lines.first().copied().unwrap_or_default().to_owned() } else { pick.join("; ") };
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    if let Some(expected) = value("Expected") {
+        return format!("the page never showed {expected}");
+    }
+    if let Some(target) = lines.iter().find_map(|l| l.strip_prefix("- waiting for ")) {
+        return format!("the page never showed {}", plain_locator(target));
+    }
+    let first = lines.first().copied().unwrap_or_default();
+    first.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A value from a Playwright message in typographic quotes: `"€42.50"` reads as “€42.50”.
+fn unquote(value: &str) -> String {
+    let inner = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(value);
+    format!("“{inner}”")
+}
+
+/// A locator as a person names it: `getByRole('button', { name: 'Add' })` is the “Add” button,
+/// `getByLabel('Name')` and `getByText('Name')` are “Name”.
+fn plain_locator(locator: &str) -> String {
+    let quoted = |text: &str| text.split('\'').nth(1).map(str::to_owned);
+    let call = locator.split(").").last().unwrap_or(locator);
+    if let Some(args) = call.strip_prefix("getByRole(") {
+        let role = quoted(args).unwrap_or_default();
+        let name = args.split("name:").nth(1).and_then(quoted);
+        return match name {
+            Some(name) => format!("the “{name}” {role}"),
+            None => format!("a {role}"),
+        };
+    }
+    for prefix in ["getByLabel(", "getByText(", "getByPlaceholder(", "getByTitle(", "getByAltText(", "getByTestId("] {
+        if let Some(args) = call.strip_prefix(prefix)
+            && let Some(text) = quoted(args)
+        {
+            return format!("“{text}”");
+        }
+    }
+    locator.to_owned()
 }
 
 fn slug(text: &str) -> String {
@@ -163,7 +191,7 @@ mod tests {
             web.steps.iter().map(|s| (s.start, s.end, s.outcome)).collect::<Vec<_>>(),
             [(0.05, 0.4, Outcome::Passed), (0.5, 2.5, Outcome::Failed)]
         );
-        assert_eq!(web.detail.as_deref(), Some("Expected: \"€42.50\"; Received: \"€30.00\"; Timeout: 2000ms"));
+        assert_eq!(web.detail.as_deref(), Some("expected “€42.50”, the page showed “€30.00”"));
         assert_eq!((web.video.as_deref(), web.screenshot.as_deref()), (Some("/w/v.webm"), Some("/w/a.png")));
     }
 
@@ -171,7 +199,10 @@ mod tests {
     fn an_action_that_timed_out_names_what_the_page_never_showed() {
         let message =
             "TimeoutError: locator.selectOption: Timeout 4000ms exceeded.\nCall log:\n  - waiting for getByLabel('Fill it in for me')\n";
-        assert_eq!(short_error(message), "the page never showed getByLabel('Fill it in for me')");
+        assert_eq!(short_error(message), "the page never showed “Fill it in for me”");
+        let role = "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Add Notebook' })\n";
+        assert_eq!(short_error(role), "the page never showed the “Add Notebook” button");
+        assert_eq!(short_error("Error: something odd\nat line 3"), "Error: something odd");
     }
 
     #[test]

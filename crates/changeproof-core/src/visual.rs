@@ -133,6 +133,35 @@ pub fn focus(areas: &[(u32, u32, u32, u32)], w: u32, h: u32) -> (u32, u32, u32, 
     (x, y, fw, fh)
 }
 
+/// The part of a recording to show so that every changed area is in it, never zoomed further than
+/// `1 / min_share` and shaped like the screen; `None` when that is nearly the whole screen anyway.
+#[must_use]
+pub fn frame_around(areas: &[(u32, u32, u32, u32)], w: u32, h: u32, min_share: f64) -> Option<(u32, u32, u32, u32)> {
+    if areas.is_empty() || w == 0 || h == 0 {
+        return None;
+    }
+    let x0 = areas.iter().map(|a| a.0).min().unwrap_or(0);
+    let y0 = areas.iter().map(|a| a.1).min().unwrap_or(0);
+    let x1 = areas.iter().map(|a| a.0 + a.2).max().unwrap_or(w).min(w);
+    let y1 = areas.iter().map(|a| a.1 + a.3).max().unwrap_or(h).min(h);
+    let pad = w / 20;
+    let need_w = f64::from((x1 - x0 + 2 * pad).min(w));
+    let need_h = f64::from((y1 - y0 + 2 * pad).min(h));
+    let aspect = f64::from(w) / f64::from(h);
+    let fw = need_w.max(need_h * aspect).max(f64::from(w) * min_share).min(f64::from(w));
+    let fh = (fw / aspect).min(f64::from(h));
+    if fw >= f64::from(w) * 0.9 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (fw, fh) = ((fw.round() as u32) & !1, (fh.round() as u32) & !1);
+    let cx = u32::midpoint(x0, x1);
+    let cy = u32::midpoint(y0, y1);
+    let x = cx.saturating_sub(fw / 2).min(w - fw);
+    let y = cy.saturating_sub(fh / 2).min(h - fh);
+    Some((x, y, fw, fh))
+}
+
 /// The share of changed pixels in words.
 #[must_use]
 pub fn describe(changed: f64) -> String {
@@ -181,6 +210,15 @@ mod tests {
         assert!(x + w <= 1280 && y + h <= 720);
         assert!((w * 9).abs_diff(h * 16) <= 16);
         assert_eq!(focus(&[], 1280, 720), (0, 0, 1280, 720));
+    }
+
+    #[test]
+    fn the_frame_around_a_change_zooms_at_most_so_far_and_keeps_the_shape() {
+        let (x, y, w, h) = frame_around(&[(1000, 100, 80, 40)], 1280, 720, 0.6).unwrap();
+        assert_eq!((w, h), (768, 432));
+        assert!(x <= 1000 && x + w >= 1080 && y <= 100 && y + h >= 140 && x + w <= 1280 && y + h <= 720);
+        assert_eq!(frame_around(&[(0, 0, 1200, 700)], 1280, 720, 0.6), None);
+        assert_eq!(frame_around(&[], 1280, 720, 0.6), None);
     }
 
     #[test]

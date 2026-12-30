@@ -4,25 +4,43 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::evidence::{Evidence, Outcome, Proof, Surface};
+use crate::criteria;
+use crate::evidence::{Evidence, Outcome, Proof, Step, Surface};
 use crate::ploeg;
 use crate::verdict::{Judged, Verdict, judge};
 
-pub const WIDTH: u32 = 1280;
-pub const HEIGHT: u32 = 720;
-/// Height of the coloured bar above a recording.
-pub const BAR: u32 = 92;
-/// Seconds a recording holds its last frame, so a result printed at the very end can be read.
-pub const HOLD: f64 = 2.0;
+pub const WIDTH: u32 = 1920;
+pub const HEIGHT: u32 = 1080;
 
-/// What the merge request is, for the title card: its title and the one paragraph that says why.
+/// A place on the frame, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Where a recording plays.
+pub const STAGE: Area = Area { x: 48, y: 104, w: 1352, h: 760 };
+/// The caption under the stage: what happens now, then the verdict.
+pub const BAND: Area = Area { x: 48, y: 880, w: 1352, h: 168 };
+/// The label of a stretch that plays faster than it happened, at the right end of the caption band.
+pub const CHIP: Area = Area { x: 1066, y: 936, w: 300, h: 56 };
+/// Seconds the last frame of a recording stands under its verdict, at least.
+pub const VERDICT: f64 = 1.8;
+
+/// The change and why it was made, for the opening and the rail.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct About {
     pub title: String,
     pub why: String,
+    /// The ticket's reference, such as `VIK-123`, when the description or the ticket names one.
+    #[serde(default)]
+    pub ticket: String,
 }
 
-/// A few changed lines from the diff, for the code card.
+/// A few changed lines from the diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Excerpt {
     pub file: String,
@@ -31,106 +49,325 @@ pub struct Excerpt {
 
 /// One part of the film, in order.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Segment {
-    /// A still card: a page drawn from `html`, shown for `seconds`.
+pub enum Beat {
+    /// A page over the whole frame.
     Card { html: String, seconds: f64 },
-    /// A recording under a coloured bar; the bar is a page drawn from `bar_html`. Each caption is a page
-    /// drawn along the bottom from its start until the next one starts.
-    Clip { media: String, bar_html: String, passed: bool, captions: Vec<Caption> },
+    /// A recording in the stage. `chrome` is the frame around it, transparent where the recording shows.
+    /// Each piece plays a stretch of the recording under its caption; then the last frame stands under
+    /// `verdict` for `hold` seconds, and `chrome_after` shows the criterion's new state in the rail.
+    Clip { media: String, chapter: usize, chrome: String, pieces: Vec<Piece>, verdict: String, hold: f64, chrome_after: String },
 }
 
-/// What a recording is doing at a moment: one step, green when it passed and red when it failed.
+/// A stretch of a recording: one step.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Caption {
-    pub start: f64,
-    pub html: String,
+pub struct Piece {
+    pub from: f64,
+    pub to: f64,
+    /// Seconds the stretch takes in the film; shorter than `to - from` means sped up.
+    pub play: f64,
+    /// Seconds its last frame then stands, so its caption can be read.
+    pub freeze: f64,
+    pub band: String,
+    /// Says that the stretch plays faster than it happened.
+    pub chip: Option<String>,
 }
 
-/// Height of the caption under a recording.
-pub const CAPTION: u32 = 76;
+impl Piece {
+    #[must_use]
+    pub fn seconds(&self) -> f64 {
+        self.play + self.freeze
+    }
+}
 
-/// The whole film: its segments, and where in it each criterion is first shown.
+impl Beat {
+    #[must_use]
+    pub fn seconds(&self) -> f64 {
+        match self {
+            Self::Card { seconds, .. } => *seconds,
+            Self::Clip { pieces, hold, .. } => pieces.iter().map(Piece::seconds).sum::<f64>() + hold,
+        }
+    }
+}
+
+/// The whole film, and the beat at which each criterion's chapter starts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
-    pub segments: Vec<Segment>,
-    pub criterion_starts: Vec<(String, usize)>,
+    pub beats: Vec<Beat>,
+    pub starts: Vec<(String, usize)>,
 }
 
-/// Plans the film: what the change is, each criterion's verdict, every shown recording before then after
-/// with a red or green bar, the code that changed, and the summary. The criteria rows are the ones the
-/// report gives Ploeg, so the film and the report never disagree.
-#[must_use]
-pub fn plan(evidence: &Evidence, description: &str, about: &About, code: &[Excerpt], texts: &BTreeMap<String, String>) -> Plan {
-    let rows = rows(&ploeg::report(evidence, description, None));
-    let mut segments = vec![card(
-        &title_html(about, &rows),
-        &format!("{} {} {}", about.title, about.why, rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join(" ")),
-    )];
-    let mut criterion_starts = Vec::new();
-    let judged = judge(evidence);
-    let mut shown: Vec<&Judged> = judged.iter().filter(|j| matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof)).collect();
-    let place = |j: &Judged| rows.iter().position(|r| crate::criteria::same(&r.text, j.criterion)).unwrap_or(usize::MAX);
-    shown.sort_by_key(|j| (place(j), order(j.surface)));
-    for j in shown {
-        let first = segments.len();
-        match j.surface {
-            Surface::Cli | Surface::Web | Surface::Behaviour => {
-                let Some(after) = j.after.filter(|a| a.media.is_some()) else { continue };
-                if let Some(b) = j.before.filter(|b| b.media.is_some()) {
-                    segments.push(clip(b, false, j.criterion));
-                }
-                segments.push(clip(after, true, j.criterion));
-            }
-            Surface::Api => {
-                let text = |p: Option<&Proof>| p.and_then(|p| p.media.as_ref()).and_then(|m| texts.get(m)).cloned();
-                let Some(after) = text(j.after) else { continue };
-                let html = api_html(j.criterion, text(j.before).as_deref(), j.before.and_then(|b| b.detail.as_deref()), &after);
-                segments.push(card(&html, &format!("{} {after}", j.criterion)));
-            }
-            Surface::Visual => {
-                let (Some(b), Some(a)) = (j.before.and_then(|p| p.media.as_deref()), j.after.and_then(|p| p.media.as_deref())) else {
-                    continue;
-                };
-                let detail = j.after.and_then(|p| p.detail.as_deref()).unwrap_or("the screen changed");
-                let _ = b;
-                let html = screens_html(
-                    j.criterion,
-                    &a.replace(".png", "-zoom-before.png"),
-                    &a.replace(".png", "-zoom-after.png"),
-                    &a.replace(".png", "-changed.png"),
-                    detail,
-                );
-                segments.push(Segment::Card { html, seconds: 6.0 });
-            }
-            _ => continue,
-        }
-        if segments.len() > first && !criterion_starts.iter().any(|(c, _): &(String, usize)| crate::criteria::same(c, j.criterion)) {
-            criterion_starts.push((j.criterion.to_owned(), first));
-        }
+impl Plan {
+    #[must_use]
+    pub fn seconds(&self) -> f64 {
+        self.beats.iter().map(Beat::seconds).sum()
     }
-    for excerpt in code.iter().take(2) {
-        segments.push(card(&code_html(excerpt), &excerpt.lines.join(" ")));
+
+    /// Whether the film holds a recording; without one it is not made.
+    #[must_use]
+    pub fn has_recording(&self) -> bool {
+        self.beats.iter().any(|b| matches!(b, Beat::Clip { .. }))
     }
-    segments.push(card(&summary_html(&rows, evidence), &rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join(" ")));
-    Plan { segments, criterion_starts }
 }
 
-/// Seconds a card stays: long enough to read its words, never shorter than 3 or longer than 9.
+/// Seconds a text needs on screen: 20 characters a second, as subtitles are timed, plus a moment to find
+/// it, and never less than 1.3.
 #[must_use]
-pub fn reading_seconds(words: &str) -> f64 {
-    let count = words.split_whitespace().count();
-    (1.5 + f64::from(u32::try_from(count).unwrap_or(u32::MAX)) * 0.22).clamp(3.0, 9.0)
+pub fn reading_seconds(text: &str) -> f64 {
+    let characters = text.chars().count();
+    (f64::from(u32::try_from(characters).unwrap_or(u32::MAX)) / 20.0 + 0.3).max(1.3)
 }
 
-fn card(html: &str, words: &str) -> Segment {
-    Segment::Card { html: html.to_owned(), seconds: (reading_seconds(words) * 10.0).round() / 10.0 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Open,
+    Now,
+    Shown,
+    Failed,
+    Unproven,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     text: String,
-    result: String,
-    note: String,
+    result: Mark,
+}
+
+/// What a chapter shows for one criterion.
+enum Shot<'a> {
+    Recording(&'a Judged<'a>),
+    Answer(&'a Judged<'a>),
+}
+
+/// Plans the film from the evidence: the problem, one chapter per criterion with a recording or an API
+/// answer, and the result. The criteria are the rows the report gives Ploeg, so film and report agree.
+/// `lengths` gives each recording's length in seconds; `texts` the API exchanges by their media path.
+#[must_use]
+pub fn plan(
+    evidence: &Evidence,
+    description: &str,
+    about: &About,
+    code: &[Excerpt],
+    texts: &BTreeMap<String, String>,
+    lengths: &BTreeMap<String, f64>,
+) -> Plan {
+    let rows = rows(&ploeg::report(evidence, description, None));
+    let judged = judge(evidence);
+    let shots: Vec<Option<Shot>> = rows.iter().map(|row| shot(&judged, &row.text)).collect();
+    let chaptered: Vec<usize> = shots.iter().enumerate().filter(|(_, s)| s.is_some()).map(|(i, _)| i).collect();
+    let marks = |now: Option<usize>, done_through: Option<usize>, all: bool| -> Vec<Mark> {
+        rows.iter()
+            .enumerate()
+            .map(|(i, r)| {
+                if all || done_through.is_some_and(|d| shots[i].is_some() && i <= d && Some(i) != now) {
+                    r.result
+                } else if Some(i) == now {
+                    Mark::Now
+                } else {
+                    Mark::Open
+                }
+            })
+            .collect()
+    };
+    let rail_with = |m: Vec<Mark>| rail_html(about, &rows, &m);
+    let mut beats = vec![Beat::Card {
+        html: frame(&about.title, &rail_with(marks(None, None, false)), &Stage::Content(&problem_html(about)), Tone::Plain, true),
+        seconds: (reading_seconds(&about.why) + 0.6).clamp(3.0, 5.0),
+    }];
+    let mut starts = Vec::new();
+    let mut failures_shown: Vec<String> = Vec::new();
+    for (chapter, &i) in chaptered.iter().enumerate() {
+        let row = &rows[i];
+        let header = format!("<span class=\"count\">Criterion {} of {}</span>{}", i + 1, rows.len(), esc(&row.text));
+        let now = rail_with(marks(Some(i), i.checked_sub(1), false));
+        let done = rail_with(marks(None, Some(i), false));
+        starts.push((row.text.clone(), beats.len()));
+        match &shots[i] {
+            Some(Shot::Recording(j)) => {
+                if let Some(before) = j.before.filter(|b| b.media.is_some() && b.outcome != Outcome::Passed) {
+                    let failure = failure_words(before);
+                    if !failures_shown.contains(&failure) {
+                        failures_shown.push(failure.clone());
+                        beats.push(before_beat(before, chapter, &header, &now, &failure, lengths));
+                    }
+                }
+                if let Some(after) = j.after.filter(|a| a.media.is_some()) {
+                    beats.push(after_beat(after, j.verdict, chapter, &header, &now, &done, &row.text, lengths));
+                }
+            }
+            Some(Shot::Answer(j)) => {
+                let text = |p: Option<&Proof>| p.and_then(|p| p.media.as_ref()).and_then(|m| texts.get(m)).cloned();
+                let after = text(j.after).unwrap_or_default();
+                let html = api_html(text(j.before).as_deref(), j.before.and_then(|b| b.detail.as_deref()), &after);
+                beats.push(Beat::Card {
+                    html: frame(&header, &done, &Stage::Content(&html), Tone::Plain, true),
+                    seconds: (reading_seconds(&after) * 0.5 + 1.5).clamp(3.0, 5.0),
+                });
+            }
+            None => {}
+        }
+    }
+    let closing = close_html(&rows, &judged, &failures_shown, code);
+    beats.push(Beat::Card {
+        html: frame("The result", &rail_with(marks(None, None, true)), &Stage::Content(&closing.0), Tone::Plain, true),
+        seconds: (reading_seconds(&closing.1) * 0.6).clamp(3.0, 5.0),
+    });
+    Plan { beats, starts }
+}
+
+fn shot<'a>(judged: &'a [Judged<'a>], row: &str) -> Option<Shot<'a>> {
+    let mine: Vec<&Judged> = judged.iter().filter(|j| criteria::same(j.criterion, row)).collect();
+    let watchable = |j: &&&Judged| {
+        matches!(j.surface, Surface::Web | Surface::Behaviour | Surface::Cli)
+            && matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof | Verdict::Broken)
+            && j.after.is_some_and(|a| a.media.is_some())
+    };
+    let rank = |j: &&Judged| match j.surface {
+        Surface::Web | Surface::Behaviour => 0,
+        _ => 1,
+    };
+    if let Some(j) = mine.iter().filter(watchable).min_by_key(|j| (j.verdict != Verdict::Broken, rank(j))) {
+        let broken_first = mine.iter().filter(watchable).find(|j| j.verdict == Verdict::Broken);
+        return Some(Shot::Recording(broken_first.unwrap_or(j)));
+    }
+    mine.into_iter()
+        .find(|j| j.surface == Surface::Api && matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof | Verdict::Broken))
+        .map(Shot::Answer)
+}
+
+fn before_beat(before: &Proof, chapter: usize, header: &str, rail: &str, failure: &str, lengths: &BTreeMap<String, f64>) -> Beat {
+    let media = before.media.clone().unwrap_or_default();
+    let length = lengths.get(&media).copied().unwrap_or(f64::MAX);
+    let steps = steps_of(before, length);
+    let failing = steps.iter().position(|s| s.outcome == Outcome::Failed).unwrap_or(steps.len().saturating_sub(1));
+    let first = failing.saturating_sub(1);
+    let pieces = pieces(&steps, first, failing, None, length, true);
+    Beat::Clip {
+        media,
+        chapter,
+        chrome: frame(header, rail, &Stage::Recording, Tone::Before, false),
+        pieces,
+        verdict: verdict_html(false, "Before this change", &[failure]),
+        hold: hold(&[failure]),
+        chrome_after: frame(header, rail, &Stage::Recording, Tone::Before, false),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn after_beat(
+    after: &Proof,
+    verdict: Verdict,
+    chapter: usize,
+    header: &str,
+    rail: &str,
+    done: &str,
+    criterion: &str,
+    lengths: &BTreeMap<String, f64>,
+) -> Beat {
+    let media = after.media.clone().unwrap_or_default();
+    let length = lengths.get(&media).copied().unwrap_or(f64::MAX);
+    let steps = steps_of(after, length);
+    let checks = if verdict == Verdict::Broken { 0 } else { closing_checks(&steps) };
+    let last = steps.len() - 1 - checks;
+    let end = steps.last().map(|s| s.end);
+    let pieces = pieces(&steps, 0, last, end, length, false);
+    let (html, lines) = if verdict == Verdict::Broken {
+        let failure = failure_words(after);
+        (verdict_html(false, "Still fails with this change", &[failure.as_str()]), vec![failure])
+    } else {
+        let lines: Vec<String> = if checks > 0 {
+            steps[steps.len() - checks..].iter().map(|s| s.text.clone()).collect()
+        } else {
+            vec![after.steps.last().map_or(criterion, |s| s.text.as_str()).to_owned()]
+        };
+        let shown: Vec<&str> = lines.iter().map(String::as_str).collect();
+        (verdict_html(true, "With this change", &shown), lines)
+    };
+    let said: Vec<&str> = lines.iter().map(String::as_str).collect();
+    Beat::Clip {
+        media,
+        chapter,
+        chrome: frame(header, rail, &Stage::Recording, Tone::After, false),
+        pieces,
+        verdict: html,
+        hold: hold(&said),
+        chrome_after: frame(header, done, &Stage::Recording, Tone::After, false),
+    }
+}
+
+/// How many steps at the end only check what the screen already shows: they pass at once, so nothing moves
+/// while they run, and the verdict says them instead. At most two, and never every step.
+fn closing_checks(steps: &[Step]) -> usize {
+    let instant = steps.iter().rev().take_while(|s| s.outcome == Outcome::Passed && s.end - s.start < 0.4).count();
+    instant.min(2).min(steps.len().saturating_sub(1))
+}
+
+/// Seconds the verdict stands: long enough to read, never shorter than [`VERDICT`].
+fn hold(lines: &[&str]) -> f64 {
+    round((reading_seconds(&lines.join(" ")) + 0.3).max(VERDICT))
+}
+
+/// The steps of a recording, or the whole recording as one step when the test named none.
+fn steps_of(proof: &Proof, length: f64) -> Vec<Step> {
+    if proof.steps.is_empty() {
+        return vec![Step { text: proof.criterion.clone(), start: 0.0, end: length.min(60.0), outcome: proof.outcome, still: None }];
+    }
+    proof.steps.clone()
+}
+
+/// Cuts steps `first..=last` into pieces that follow the reader: a step stays as long as its caption
+/// needs and at most 0.8 seconds longer; a longer one plays faster and says so. A test's first step opens
+/// the page: only its last moment plays, and the page as it stands holds for the caption, so loading is
+/// never filmed. The first piece of a part plays no more than its caption needs. On the old code the failing step is a wait
+/// for something that never came: it takes 1.2 seconds and says how long it was. `end` lets the last piece
+/// run on to the end of the checks that follow it.
+fn pieces(steps: &[Step], first: usize, last: usize, end: Option<f64>, length: f64, before: bool) -> Vec<Piece> {
+    let total = last + 1 - first;
+    (first..=last)
+        .map(|k| {
+            let step = &steps[k];
+            let needed = reading_seconds(&step.text);
+            let failed = step.outcome == Outcome::Failed;
+            let to = if k == last { (end.unwrap_or(step.end).max(step.end) + 0.4).min(length) } else { steps[k + 1].start };
+            let from = if k == first { (step.start - 0.15).max(0.0) } else { step.start };
+            let opening = k == 0 && !failed;
+            let from = if opening {
+                from.max(to - 0.3)
+            } else if k == first && !(before && failed) {
+                from.max(to - needed)
+            } else {
+                from
+            };
+            let to = to.max(from + 0.1);
+            let span = to - from;
+            let (play, chip) = if before && failed && span > 1.2 {
+                (1.2, Some(chip_html(&format!("▶▶ {:.0} s wait, sped up", span.round()))))
+            } else if span > needed + 0.8 {
+                let play = needed + 0.8;
+                let speed = span / play;
+                (play, (speed >= 1.5).then(|| chip_html(&format!("▶▶ {:.0}× faster", speed.round()))))
+            } else {
+                (span, None)
+            };
+            let freeze = (needed - play).max(0.0);
+            Piece {
+                from: round(from),
+                to: round(to),
+                play: round(play),
+                freeze: round(freeze),
+                band: band_html(k + 1 - first, total, &step.text, failed),
+                chip,
+            }
+        })
+        .collect()
+}
+
+fn round(seconds: f64) -> f64 {
+    (seconds * 100.0).round() / 100.0
+}
+
+/// What the old code did, in words a reviewer reads: the proof's detail without test runner terms.
+fn failure_words(proof: &Proof) -> String {
+    proof.detail.clone().unwrap_or_else(|| "it did not do this".to_owned())
 }
 
 fn rows(report: &Value) -> Vec<Row> {
@@ -140,8 +377,11 @@ fn rows(report: &Value) -> Vec<Row> {
             a.iter()
                 .map(|c| Row {
                     text: c["doneWhen"].as_str().unwrap_or_default().to_owned(),
-                    result: c["result"].as_str().unwrap_or_default().to_owned(),
-                    note: c["note"].as_str().unwrap_or_default().to_owned(),
+                    result: match c["result"].as_str() {
+                        Some("shown") => Mark::Shown,
+                        Some("not_shown") => Mark::Failed,
+                        _ => Mark::Unproven,
+                    },
                 })
                 .collect()
         })
@@ -149,182 +389,223 @@ fn rows(report: &Value) -> Vec<Row> {
 }
 
 const STYLE: &str = r#"<style>
-*{box-sizing:border-box}
-body{margin:0;width:1280px;height:720px;overflow:hidden;background:#0f1115;color:#e8eaed;font-family:Inter,"DejaVu Sans",Arial,sans-serif}
-.page{height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 88px}
-.kicker{font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:#9aa0a6;margin-bottom:14px}
-h1{font-size:44px;line-height:1.15;margin:0 0 16px;font-weight:700}
-.why{font-size:22px;line-height:1.45;color:#c4c7cc;margin:0 0 30px;max-width:1080px}
-.row{display:flex;align-items:flex-start;gap:18px;font-size:23px;line-height:1.35;margin:9px 0}
-.icon{flex:0 0 40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
-.shown .icon{background:#123d24;color:#4ade80}.not_shown .icon{background:#46171a;color:#f87171}.not_tried .icon{background:#2a2d33;color:#9aa0a6}
-.note{display:block;font-size:17px;color:#9aa0a6;margin-top:3px}
-.bar{height:92px;display:flex;align-items:center;gap:22px;padding:0 40px;font-size:26px;font-weight:700}
-.bar.pass{background:#14532d;color:#dcfce7}.bar.fail{background:#7f1d1d;color:#fee2e2}
-.tag{font-size:17px;letter-spacing:.12em;text-transform:uppercase;padding:7px 14px;border-radius:8px;background:rgba(0,0,0,.28)}
-.crit{font-weight:500}
-pre{font:19px/1.5 "JetBrains Mono","DejaVu Sans Mono",monospace;background:#161a20;border-radius:14px;padding:22px 26px;margin:0;white-space:pre-wrap;overflow:hidden}
-.add{color:#86efac;background:#0f2a19;display:block}.del{color:#fca5a5;background:#2c1214;display:block}.ctx{color:#9aa0a6;display:block}
-.file{font:18px "JetBrains Mono","DejaVu Sans Mono",monospace;color:#9aa0a6;margin-bottom:14px}
-.foot{font-size:19px;color:#9aa0a6;margin-top:22px}
-.caption{height:76px;display:flex;align-items:center;gap:16px;padding:0 40px;font-size:22px;font-weight:600;line-height:1.2}
-.caption.pass{background:#0f2a19;color:#dcfce7;border-top:4px solid #16a34a}.caption.fail{background:#2c1214;color:#fee2e2;border-top:4px solid #dc2626}
-.caption .mark{font-size:28px}.caption.pass .mark{color:#4ade80}.caption.fail .mark{color:#f87171}
-.caption .words{min-width:0}.caption .why{font-size:16px;font-weight:400;color:#fca5a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-h1.small{font-size:32px;margin-bottom:22px}
-.columns{display:flex;gap:28px}.side{flex:1;min-width:0;border-radius:14px;overflow:hidden;background:#161a20}
-.side .head{padding:12px 20px;font-size:20px;font-weight:700}.side.fail .head{background:#7f1d1d;color:#fee2e2}.side.pass .head{background:#14532d;color:#dcfce7}
-.side pre{background:none;border-radius:0;font-size:18px}.side .note{padding:0 20px 16px;font-size:17px;color:#fca5a5}
-.shots{padding:0 40px}.row2{display:flex;gap:22px}figure{margin:0;flex:1;min-width:0}
-.under{display:flex;align-items:flex-end;gap:22px;margin-top:16px}.under .foot{margin:0 0 6px}figure.small{flex:0 0 240px}figure.small figcaption{font-size:16px}
-figure img{width:100%;border-radius:8px;display:block;border:4px solid #2a2d33}
-figure.fail img{border-color:#dc2626}figure.pass img{border-color:#16a34a}figure.changed img{border-color:#f59e0b}
-figcaption{font-size:20px;font-weight:700;margin-bottom:8px}figure.fail figcaption{color:#f87171}figure.pass figcaption{color:#4ade80}figure.changed figcaption{color:#fbbf24}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;font-family:Inter,"DejaVu Sans",Arial,sans-serif;color:#e8eaed;background:transparent}
+body.solid{background:#0f1115}
+.head{position:absolute;left:48px;top:0;width:1352px;height:96px;display:flex;align-items:center;gap:18px;font-size:30px;font-weight:650;background:#0f1115;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:18px}
+.head .count{font-size:18px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9aa0a6;background:#1d2128;border-radius:8px;padding:8px 12px;flex:none}
+.stage{position:absolute;left:48px;top:104px;width:1352px;height:760px;border-radius:14px}
+.stage.content{background:#161a20;padding:64px 72px;display:flex;flex-direction:column;justify-content:center}
+.stage.before{box-shadow:0 0 0 5px #dc2626}.stage.after{box-shadow:0 0 0 5px #16a34a}
+.tag{flex:none;font-size:20px;font-weight:800;letter-spacing:.08em;padding:9px 16px;border-radius:9px}
+.tag.before{background:#dc2626;color:#fff}.tag.after{background:#16a34a;color:#fff}
+.bandbg{position:absolute;left:48px;top:880px;width:1352px;height:168px;background:#0f1115}
+.fill{position:absolute;background:#0f1115}
+.rail{position:absolute;left:1440px;top:0;width:480px;height:1080px;background:#161a20;padding:40px 36px;display:flex;flex-direction:column;gap:12px}
+.k{font-size:16px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#9aa0a6;margin-top:14px}
+.change{font-size:22px;font-weight:650;line-height:1.3}
+.ticket{display:inline-block;font-size:18px;font-weight:700;background:#2a2f38;border-radius:7px;padding:4px 10px;margin-bottom:4px}
+.problem{font-size:21px;line-height:1.4;color:#c4c7cc}
+ol{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px}
+li{display:flex;gap:14px;align-items:flex-start;font-size:21px;line-height:1.3;padding:10px 12px;border-radius:10px}
+li .m{flex:none;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800}
+li small{display:block;font-size:15px;color:#9aa0a6;margin-top:3px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+li.open .m{background:#2a2d33;color:#9aa0a6}li.open{color:#9aa0a6}
+li.now{background:#232a35;box-shadow:inset 0 0 0 2px #e8eaed}li.now .m{background:#e8eaed;color:#0f1115}
+li.shown .m{background:#123d24;color:#4ade80}li.shown small{color:#4ade80}
+li.failed .m{background:#46171a;color:#f87171}li.failed small{color:#f87171}
+li.unproven .m{background:#2a2d33;color:#9aa0a6}
+.more{font-size:17px;color:#9aa0a6}
+.foot{margin-top:auto;font-size:15px;color:#7b8189;line-height:1.4}
+.kicker{font-size:20px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#9aa0a6;margin-bottom:22px}
+.big{font-size:52px;line-height:1.2;font-weight:700}
+.sub{font-size:26px;line-height:1.45;color:#c4c7cc;margin-top:26px}
+.result{font-size:46px;font-weight:750;margin-bottom:30px}.result.pass{color:#4ade80}.result.fail{color:#f87171}
+.line{font-size:26px;line-height:1.4;color:#c4c7cc;margin:10px 0}
+.columns{display:flex;gap:28px;margin-top:8px}.side{flex:1;min-width:0;border-radius:14px;overflow:hidden;background:#0f1115}
+.side .h{padding:14px 22px;font-size:22px;font-weight:800}.side.fail .h{background:#7f1d1d;color:#fee2e2}.side.pass .h{background:#14532d;color:#dcfce7}
+pre{font:22px/1.5 "JetBrains Mono","DejaVu Sans Mono",monospace;padding:20px 24px;white-space:pre-wrap;overflow:hidden;max-height:420px}
+.side .n{padding:0 22px 18px;font-size:19px;color:#fca5a5}
+.band{width:1352px;height:168px;display:flex;align-items:center;gap:22px;padding:0 360px 0 34px;background:#1d2128;border-radius:14px}
+.band .i{flex:none;font-size:18px;font-weight:800;color:#9aa0a6;letter-spacing:.06em}
+.band .t{font-size:34px;font-weight:650;line-height:1.25}
+.band.fail .t{color:#fecaca}
+.verdict{width:1352px;height:168px;display:flex;align-items:center;gap:24px;padding:0 34px;border-radius:14px}
+.verdict.pass{background:#14532d}.verdict.fail{background:#7f1d1d}
+.verdict .m{flex:none;font-size:56px;font-weight:800}
+.verdict .w{font-size:19px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.85}
+.verdict .t{font-size:34px;font-weight:700;line-height:1.25;margin-top:6px}.verdict .t.two{font-size:28px;margin-top:4px}
+.chip{width:300px;height:56px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;background:rgba(15,17,21,.88);color:#fbbf24;border-radius:28px;border:2px solid #fbbf24}
 </style>"#;
 
-fn page(body: &str) -> String {
-    format!("<!doctype html><html><head><meta charset=\"utf-8\">{STYLE}</head><body>{body}</body></html>")
+fn page(body: &str, solid: bool) -> String {
+    let class = if solid { " class=\"solid\"" } else { "" };
+    format!("<!doctype html><html><head><meta charset=\"utf-8\">{STYLE}</head><body{class}>{body}</body></html>")
+}
+
+/// A small page, drawn on its own and laid over the frame.
+fn piece_page(body: &str, w: u32, h: u32) -> String {
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\">{STYLE}<style>body{{width:{w}px;height:{h}px;background:transparent}}</style></head><body>{body}</body></html>"
+    )
 }
 
 fn esc(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn icon(result: &str) -> &'static str {
-    match result {
-        "shown" => "✓",
-        "not_shown" => "✗",
-        _ => "○",
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    Plain,
+    Before,
+    After,
 }
 
-fn row_html(out: &mut String, row: &Row, with_note: bool) {
-    let _ = write!(out, "<div class=\"row {}\"><div class=\"icon\">{}</div><div>{}", esc(&row.result), icon(&row.result), esc(&row.text));
-    if with_note && !row.note.is_empty() {
-        let _ = write!(out, "<span class=\"note\">{}</span>", esc(&row.note));
-    }
-    out.push_str("</div></div>");
+enum Stage<'a> {
+    Recording,
+    Content(&'a str),
 }
 
-fn title_html(about: &About, rows: &[Row]) -> String {
-    let mut body = String::from("<div class=\"page\"><div class=\"kicker\">What this merge request changes</div>");
-    let _ = write!(body, "<h1>{}</h1>", esc(&about.title));
+/// The whole frame: header, stage, caption band and rail. Around a recording it is transparent where the
+/// recording plays, and the stage carries a red or green edge and a label saying which code this is.
+fn frame(header: &str, rail: &str, stage: &Stage<'_>, tone: Tone, solid: bool) -> String {
+    let (edge, tag) = match tone {
+        Tone::Plain => ("", String::new()),
+        Tone::Before => (" before", "<span class=\"tag before\">✗ BEFORE · OLD CODE</span>".to_owned()),
+        Tone::After => (" after", "<span class=\"tag after\">✓ AFTER · THIS CHANGE</span>".to_owned()),
+    };
+    let stage = match stage {
+        Stage::Recording => format!("<div class=\"stage{edge}\"></div>"),
+        Stage::Content(html) => format!("<div class=\"stage content\">{html}</div>"),
+    };
+    let header = format!("<span class=\"title\">{header}</span>{tag}");
+    let fill = "<div class=\"fill\" style=\"left:0;top:0;width:48px;height:1080px\"></div>\
+                <div class=\"fill\" style=\"left:1400px;top:0;width:40px;height:1080px\"></div>\
+                <div class=\"fill\" style=\"left:48px;top:96px;width:1352px;height:8px\"></div>\
+                <div class=\"fill\" style=\"left:48px;top:864px;width:1352px;height:16px\"></div>\
+                <div class=\"fill\" style=\"left:48px;top:1048px;width:1352px;height:32px\"></div>";
+    page(&format!("{fill}<div class=\"head\">{header}</div>{stage}<div class=\"bandbg\"></div>{rail}"), solid)
+}
+
+fn rail_html(about: &About, rows: &[Row], marks: &[Mark]) -> String {
+    let mut out = String::from("<aside class=\"rail\"><div class=\"k\">The change</div>");
+    if !about.ticket.is_empty() {
+        let _ = write!(out, "<div><span class=\"ticket\">{}</span></div>", esc(&about.ticket));
+    }
+    let _ = write!(out, "<div class=\"change\">{}</div>", esc(&clip_words(&about.title, 18)));
     if !about.why.is_empty() {
-        let _ = write!(body, "<p class=\"why\">{}</p>", esc(&about.why));
+        let _ = write!(out, "<div class=\"k\">The problem</div><div class=\"problem\">{}</div>", esc(&clip_words(&about.why, 34)));
     }
-    for row in rows.iter().take(6) {
-        row_html(&mut body, row, false);
+    out.push_str("<div class=\"k\">Done when</div><ol>");
+    for (row, mark) in rows.iter().zip(marks).take(6) {
+        let (class, sign, word) = match mark {
+            Mark::Open => ("open", "○", ""),
+            Mark::Now => ("now", "▶", "showing now"),
+            Mark::Shown => ("shown", "✓", "shown"),
+            Mark::Failed => ("failed", "✗", "fails"),
+            Mark::Unproven => ("unproven", "–", "no proof"),
+        };
+        let word = if word.is_empty() { String::new() } else { format!("<small>{word}</small>") };
+        let _ =
+            write!(out, "<li class=\"{class}\"><span class=\"m\">{sign}</span><div>{}{word}</div></li>", esc(&clip_words(&row.text, 16)));
     }
+    out.push_str("</ol>");
     if rows.len() > 6 {
-        let _ = write!(body, "<div class=\"foot\">and {} more</div>", rows.len() - 6);
+        let _ = write!(out, "<div class=\"more\">and {} more</div>", rows.len() - 6);
     }
-    body.push_str("</div>");
-    page(&body)
+    out.push_str("<div class=\"foot\">A real run of both commits. Stretches that play faster say so.</div></aside>");
+    out
 }
 
-fn order(surface: Surface) -> u8 {
-    match surface {
-        Surface::Web | Surface::Behaviour => 0,
-        Surface::Cli => 1,
-        Surface::Api => 2,
-        Surface::Visual => 3,
-        _ => 4,
-    }
+fn clip_words(text: &str, words: usize) -> String {
+    let all: Vec<&str> = text.split_whitespace().collect();
+    if all.len() <= words { all.join(" ") } else { format!("{}…", all[..words].join(" ")) }
 }
 
-/// A recording of one side with its bar and a caption per step.
-fn clip(proof: &Proof, passed: bool, criterion: &str) -> Segment {
-    let tag = if passed { "After the change" } else { "Before the change" };
-    let captions = proof
-        .steps
-        .iter()
-        .map(|step| {
-            let failed = step.outcome == Outcome::Failed;
-            let why = if failed { proof.detail.as_deref() } else { None };
-            Caption { start: step.start, html: caption_html(&step.text, failed, why) }
-        })
-        .collect();
-    Segment::Clip { media: proof.media.clone().unwrap_or_default(), bar_html: bar_html(passed, tag, criterion), passed, captions }
+fn problem_html(about: &About) -> String {
+    let problem = if about.why.is_empty() { about.title.as_str() } else { about.why.as_str() };
+    format!(
+        "<div class=\"kicker\">The problem</div><div class=\"big\">{}</div><div class=\"sub\">This change: {}</div>",
+        esc(problem),
+        esc(&about.title)
+    )
 }
 
-fn caption_html(text: &str, failed: bool, why: Option<&str>) -> String {
-    let (class, mark) = if failed { ("fail", "✗") } else { ("pass", "✓") };
-    let why = why.map(|w| format!("<div class=\"why\">{}</div>", esc(w))).unwrap_or_default();
-    page(&format!(
-        "<div class=\"caption {class}\"><span class=\"mark\">{mark}</span><div class=\"words\"><div class=\"step\">{}</div>{why}</div></div>",
-        esc(text)
-    ))
+fn band_html(n: usize, of: usize, text: &str, failed: bool) -> String {
+    let class = if failed { "band fail" } else { "band" };
+    piece_page(
+        &format!("<div class=\"{class}\"><span class=\"i\">STEP {n}/{of}</span><span class=\"t\">{}</span></div>", esc(text)),
+        BAND.w,
+        BAND.h,
+    )
 }
 
-fn api_html(criterion: &str, before: Option<&str>, why: Option<&str>, after: &str) -> String {
+fn verdict_html(passed: bool, when: &str, lines: &[&str]) -> String {
+    let (class, mark) = if passed { ("pass", "✓") } else { ("fail", "✗") };
+    let size = if lines.len() > 1 { " two" } else { "" };
+    let said = lines.iter().fold(String::new(), |mut out, l| {
+        let _ = write!(out, "<div class=\"t{size}\">{}</div>", esc(l));
+        out
+    });
+    piece_page(
+        &format!(
+            "<div class=\"verdict {class}\"><span class=\"m\">{mark}</span><div><div class=\"w\">{}</div>{said}</div></div>",
+            esc(when)
+        ),
+        BAND.w,
+        BAND.h,
+    )
+}
+
+fn chip_html(text: &str) -> String {
+    piece_page(&format!("<div class=\"chip\">{}</div>", esc(text)), CHIP.w, CHIP.h)
+}
+
+fn api_html(before: Option<&str>, why: Option<&str>, after: &str) -> String {
     let side = |class: &str, tag: &str, text: &str, note: Option<&str>| {
-        let note = note.map(|n| format!("<div class=\"note\">{}</div>", esc(n))).unwrap_or_default();
-        format!("<div class=\"side {class}\"><div class=\"head\">{tag}</div><pre>{}</pre>{note}</div>", esc(text))
+        let note = note.map(|n| format!("<div class=\"n\">{}</div>", esc(n))).unwrap_or_default();
+        format!("<div class=\"side {class}\"><div class=\"h\">{tag}</div><pre>{}</pre>{note}</div>", esc(text))
     };
     let mut columns = String::new();
     if let Some(b) = before {
-        columns.push_str(&side("fail", "✗ Before the change", b, why));
+        columns.push_str(&side("fail", "✗ Before · old code", b, why));
     }
-    columns.push_str(&side("pass", "✓ After the change", after, None));
-    page(&format!(
-        "<div class=\"page\"><div class=\"kicker\">The API answers</div><h1 class=\"small\">{}</h1><div class=\"columns\">{columns}</div></div>",
-        esc(criterion)
-    ))
+    columns.push_str(&side("pass", "✓ After · this change", after, None));
+    format!("<div class=\"kicker\">What the API answers</div><div class=\"columns\">{columns}</div>")
 }
 
-fn screens_html(criterion: &str, before: &str, after: &str, changed: &str, detail: &str) -> String {
-    let shot = |class: &str, tag: &str, src: &str| {
-        format!("<figure class=\"{class}\"><figcaption>{tag}</figcaption><img src=\"{}\"></figure>", esc(src))
+/// The closing page and its words, for its reading time.
+fn close_html(rows: &[Row], judged: &[Judged<'_>], failures: &[String], code: &[Excerpt]) -> (String, String) {
+    let shown = rows.iter().filter(|r| r.result == Mark::Shown).count();
+    let failed = rows.iter().filter(|r| r.result == Mark::Failed).count();
+    let unproven = rows.iter().filter(|r| r.result == Mark::Unproven).count();
+    let (class, headline) = if failed > 0 {
+        ("fail", format!("✗ {failed} of {} criteria still fail", rows.len()))
+    } else {
+        ("pass", format!("✓ {shown} of {} criteria shown working", rows.len()))
     };
-    page(&format!(
-        "<div class=\"page shots\"><div class=\"kicker\">What changed on the screen</div><h1 class=\"small\">{}</h1>\
-         <div class=\"row2\">{}{}</div><div class=\"under\">{}<div class=\"foot\">Where it changed, in red: {}.</div></div></div>",
-        esc(criterion),
-        shot("fail", "✗ Before", before),
-        shot("pass", "✓ After", after),
-        shot("changed small", "Changed", changed),
-        esc(detail)
-    ))
-}
-
-fn bar_html(passed: bool, tag: &str, criterion: &str) -> String {
-    let (class, mark) = if passed { ("pass", "✓ passes") } else { ("fail", "✗ fails") };
-    page(&format!(
-        "<div class=\"bar {class}\"><span class=\"tag\">{}</span><span>{mark}</span><span class=\"crit\">{}</span></div>",
-        esc(tag),
-        esc(criterion)
-    ))
-}
-
-fn code_html(excerpt: &Excerpt) -> String {
-    let mut lines = String::new();
-    for line in excerpt.lines.iter().take(16) {
-        let class = match line.chars().next() {
-            Some('+') => "add",
-            Some('-') => "del",
-            _ => "ctx",
-        };
-        let _ = write!(lines, "<span class=\"{class}\">{}</span>", esc(line));
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(first) = failures.first() {
+        lines.push(format!("Before this change: {first}."));
     }
-    page(&format!(
-        "<div class=\"page\"><div class=\"kicker\">The code that changed</div><div class=\"file\">{}</div><pre>{lines}</pre></div>",
-        esc(&excerpt.file)
-    ))
-}
-
-fn summary_html(rows: &[Row], evidence: &Evidence) -> String {
-    let judged = judge(evidence);
+    if unproven > 0 {
+        lines.push(format!("{unproven} without proof in this film."));
+    }
     let still = judged.iter().filter(|j| j.surface == Surface::Unit && j.verdict == Verdict::StillHolds).count();
-    let mut body = String::from("<div class=\"page\"><div class=\"kicker\">Result</div>");
-    for row in rows.iter().take(7) {
-        row_html(&mut body, row, true);
-    }
     if still > 0 {
         let (noun, verb) = if still == 1 { ("test", "passes") } else { ("tests", "pass") };
-        let _ = write!(body, "<div class=\"foot\">{still} other {noun} passed before and still {verb}.</div>");
+        lines.push(format!("{still} other {noun} passed before and still {verb}."));
     }
-    body.push_str("</div>");
-    page(&body)
+    if !code.is_empty() {
+        let files: Vec<&str> = code.iter().map(|e| e.file.rsplit('/').next().unwrap_or(&e.file)).collect();
+        lines.push(format!("Most changed: {}.", files.join(", ")));
+    }
+    let mut html = format!("<div class=\"kicker\">The result</div><div class=\"result {class}\">{}</div>", esc(&headline));
+    for line in &lines {
+        let _ = write!(html, "<div class=\"line\">{}</div>", esc(line));
+    }
+    (html, format!("{headline} {}", lines.join(" ")))
 }
 
 /// The lines a reviewer would look at first, from a unified diff of the change without its tests and
@@ -368,7 +649,8 @@ pub fn excerpts(diff: &str) -> Vec<Excerpt> {
         .collect()
 }
 
-/// The first paragraph of a description that is plain prose: what a person reads as "why".
+/// The problem in a sentence or two: the first paragraph of plain prose, cut after the sentence that
+/// passes 60 characters, and never longer than 220.
 #[must_use]
 pub fn why(description: &str) -> String {
     let mut out = String::new();
@@ -392,13 +674,50 @@ pub fn why(description: &str) -> String {
         }
         out.push_str(t);
     }
-    let plain = crate::criteria::plain_words(&out);
-    if plain.chars().count() > 260 {
-        let cut: String = plain.chars().take(257).collect();
+    let plain = criteria::plain_words(&out);
+    let mut kept = String::new();
+    for sentence in plain.split_inclusive(". ") {
+        kept.push_str(sentence);
+        if kept.trim_end().chars().count() >= 60 {
+            break;
+        }
+    }
+    let kept = kept.trim_end().to_owned();
+    if kept.chars().count() > 220 {
+        let cut: String = kept.chars().take(217).collect();
         format!("{}…", cut.trim_end())
     } else {
-        plain
+        kept
     }
+}
+
+/// A title as a person writes it: a Conventional Commits prefix such as `feat(agents): ` goes, and the
+/// first letter is a capital.
+#[must_use]
+pub fn headline(title: &str) -> String {
+    let rest = title.split_once(": ").filter(|(prefix, _)| {
+        let kind = prefix.trim_end_matches('!').split('(').next().unwrap_or_default();
+        !kind.is_empty() && kind.chars().all(|c| c.is_ascii_lowercase()) && !prefix.contains(' ')
+    });
+    let text = rest.map_or(title, |(_, rest)| rest).trim();
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
+
+/// A ticket reference such as `VIK-123` or `ABC-9`: the first word of capitals, a hyphen and digits.
+#[must_use]
+pub fn ticket(text: &str) -> String {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .find(|word| {
+            word.split_once('-').is_some_and(|(letters, digits)| {
+                (2..=10).contains(&letters.len())
+                    && letters.chars().all(|c| c.is_ascii_uppercase())
+                    && !digits.is_empty()
+                    && digits.chars().all(|c| c.is_ascii_digit())
+            })
+        })
+        .unwrap_or_default()
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -406,54 +725,99 @@ mod tests {
     use super::*;
 
     const EVIDENCE: &str = r#"{"version":1,"base":"a","head":"b","proofs":[
-      {"id":"cli:t","surface":"cli","criterion":"Totals include every price","side":"before","outcome":"failed","media":"before/cli/t.mp4"},
-      {"id":"cli:t","surface":"cli","criterion":"Totals include every price","side":"after","outcome":"passed","media":"after/cli/t.mp4"},
-      {"id":"unit:x","surface":"unit","criterion":"An empty list totals zero","side":"before","outcome":"passed"},
-      {"id":"unit:x","surface":"unit","criterion":"An empty list totals zero","side":"after","outcome":"passed"}]}"#;
+      {"id":"web:cart","surface":"web","criterion":"The cart total includes every item","side":"before","outcome":"failed",
+       "detail":"expected “€42.50”, the page showed “€30.00”","media":"before/web/cart.webm","steps":[
+         {"text":"Open the shop","start":0.05,"end":0.4,"outcome":"passed"},
+         {"text":"Add three items","start":0.4,"end":1.4,"outcome":"passed"},
+         {"text":"The total is €42.50","start":1.4,"end":3.4,"outcome":"failed"}]},
+      {"id":"web:cart","surface":"web","criterion":"The cart total includes every item","side":"after","outcome":"passed",
+       "media":"after/web/cart.webm","steps":[
+         {"text":"Open the shop","start":0.05,"end":0.4,"outcome":"passed"},
+         {"text":"Add three items","start":0.4,"end":6.4,"outcome":"passed"},
+         {"text":"The total is €42.50","start":6.4,"end":6.42,"outcome":"passed"}]},
+      {"id":"web:one","surface":"web","criterion":"One item costs its price","side":"before","outcome":"failed",
+       "detail":"expected “€42.50”, the page showed “€30.00”","media":"before/web/one.webm","steps":[
+         {"text":"The total is €12.50","start":0.1,"end":2.1,"outcome":"failed"}]},
+      {"id":"web:one","surface":"web","criterion":"One item costs its price","side":"after","outcome":"passed",
+       "media":"after/web/one.webm","steps":[{"text":"The total is €12.50","start":0.1,"end":0.2,"outcome":"passed"}]},
+      {"id":"unit:x","surface":"unit","criterion":"An empty cart totals zero","side":"before","outcome":"passed"},
+      {"id":"unit:x","surface":"unit","criterion":"An empty cart totals zero","side":"after","outcome":"passed"}]}"#;
 
-    fn evidence() -> Evidence {
-        Evidence::parse(EVIDENCE).unwrap()
+    const DESCRIPTION: &str =
+        "## Done when\n- The cart total includes every item\n- One item costs its price\n- Totals print two decimals\n";
+
+    fn plan_of() -> Plan {
+        let about = About { title: "Count the last item".into(), why: "The cart left the last item out.".into(), ticket: "VIK-7".into() };
+        let lengths = BTreeMap::from([
+            ("before/web/cart.webm".to_owned(), 3.9),
+            ("after/web/cart.webm".to_owned(), 7.0),
+            ("before/web/one.webm".to_owned(), 2.5),
+            ("after/web/one.webm".to_owned(), 0.9),
+        ]);
+        plan(&Evidence::parse(EVIDENCE).unwrap(), DESCRIPTION, &about, &[], &BTreeMap::new(), &lengths)
     }
 
-    #[test]
-    fn the_film_opens_with_the_change_then_shows_before_in_red_and_after_in_green() {
-        let about = About { title: "Totals skip no price".into(), why: "The last price was left out.".into() };
-        let code =
-            vec![Excerpt { file: "total.py".into(), lines: vec!["-    return sum(prices[:-1])".into(), "+    return sum(prices)".into()] }];
-        let plan =
-            plan(&evidence(), "## Done when\n- Totals include every price\n- Totals print two decimals\n", &about, &code, &BTreeMap::new());
-        let kinds: Vec<&str> = plan
-            .segments
+    fn kinds(plan: &Plan) -> Vec<String> {
+        plan.beats
             .iter()
-            .map(|s| match s {
-                Segment::Card { .. } => "card",
-                Segment::Clip { passed: false, .. } => "before",
-                Segment::Clip { passed: true, .. } => "after",
+            .map(|b| match b {
+                Beat::Card { .. } => "card".to_owned(),
+                Beat::Clip { media, .. } => media.clone(),
             })
-            .collect();
-        assert_eq!(kinds, ["card", "before", "after", "card", "card"]);
-        assert_eq!(plan.criterion_starts, [("Totals include every price".to_owned(), 1)]);
-        let Segment::Card { html, .. } = &plan.segments[0] else { panic!() };
-        assert!(html.contains("Totals skip no price") && html.contains("The last price was left out."));
-        assert!(html.contains("row shown") && html.contains("row not_tried"));
-        let Segment::Clip { bar_html, media, .. } = &plan.segments[1] else { panic!() };
-        assert!(bar_html.contains("bar fail") && bar_html.contains("✗ fails"));
-        assert_eq!(media, "before/cli/t.mp4");
-        let Segment::Card { html, .. } = &plan.segments[3] else { panic!() };
-        assert!(html.contains("<span class=\"del\">-    return sum(prices[:-1])</span>"));
-        let Segment::Card { html, .. } = &plan.segments[4] else { panic!() };
-        assert!(html.contains("1 other test passed before and still passes."));
+            .collect()
     }
 
     #[test]
-    fn text_is_escaped_and_cards_stay_long_enough_to_read() {
-        let about = About { title: "Use <b> & \"quotes\"".into(), why: String::new() };
-        let plan = plan(&evidence(), "", &about, &[], &BTreeMap::new());
-        let Segment::Card { html, seconds } = &plan.segments[0] else { panic!() };
+    fn the_film_opens_on_the_problem_and_shows_a_failure_only_once() {
+        let plan = plan_of();
+        assert_eq!(kinds(&plan), ["card", "before/web/cart.webm", "after/web/cart.webm", "after/web/one.webm", "card"]);
+        assert_eq!(plan.starts, [("The cart total includes every item".to_owned(), 1), ("One item costs its price".to_owned(), 3)]);
+        let Beat::Card { html, .. } = &plan.beats[0] else { panic!() };
+        assert!(html.contains("The cart left the last item out.") && html.contains("VIK-7"));
+        assert!(html.contains("<li class=\"open\">"));
+        let Beat::Card { html, .. } = &plan.beats[4] else { panic!() };
+        assert!(html.contains("✓ 2 of 3 criteria shown working"), "{html}");
+        assert!(html.contains("Before this change: expected “€42.50”, the page showed “€30.00”."));
+        assert!(html.contains("1 without proof in this film.") && html.contains("1 other test passed before and still passes."));
+    }
+
+    #[test]
+    fn the_old_code_shows_only_the_step_before_its_failure_and_the_wait_is_labelled() {
+        let plan = plan_of();
+        let Beat::Clip { pieces, verdict, chrome, .. } = &plan.beats[1] else { panic!() };
+        assert_eq!(pieces.len(), 2);
+        assert_eq!((pieces[0].from, pieces[0].to), (0.25, 1.4));
+        assert_eq!(pieces[0].chip, None);
+        let wait = &pieces[1];
+        assert_eq!((wait.from, wait.to, wait.play), (1.4, 3.8, 1.2));
+        assert!(wait.chip.as_deref().is_some_and(|c| c.contains("▶▶ 2 s wait, sped up")));
+        assert!(wait.band.contains("band fail") && wait.band.contains("STEP 2/2"));
+        assert!(verdict.contains("verdict fail") && verdict.contains("Before this change"));
+        assert!(chrome.contains("BEFORE · OLD CODE") && chrome.contains("<li class=\"now\">"));
+    }
+
+    #[test]
+    fn the_new_code_plays_every_step_as_long_as_its_caption_needs() {
+        let plan = plan_of();
+        let Beat::Clip { pieces, verdict, chrome_after, .. } = &plan.beats[2] else { panic!() };
+        assert_eq!(pieces.len(), 2, "the closing check goes into the verdict");
+        assert_eq!((pieces[0].from, pieces[0].play, pieces[0].freeze), (0.1, 0.3, 1.0));
+        let slow = &pieces[1];
+        assert_eq!((slow.to, slow.play, slow.freeze), (6.82, 2.1, 0.0));
+        assert!(slow.chip.as_deref().is_some_and(|c| c.contains("▶▶ 3× faster")));
+        assert!(verdict.contains("verdict pass") && verdict.contains("The total is €42.50"));
+        assert!(chrome_after.contains("<li class=\"shown\">"));
+        assert!(plan.seconds() < 24.0, "{}", plan.seconds());
+    }
+
+    #[test]
+    fn words_are_escaped_and_reading_time_has_a_floor() {
+        let about = About { title: "Use <b> & \"quotes\"".into(), why: String::new(), ticket: String::new() };
+        let plan = plan(&Evidence::parse(EVIDENCE).unwrap(), "", &about, &[], &BTreeMap::new(), &BTreeMap::new());
+        let Beat::Card { html, .. } = &plan.beats[0] else { panic!() };
         assert!(html.contains("Use &lt;b&gt; &amp; &quot;quotes&quot;"));
-        assert!((3.0..=9.0).contains(seconds));
-        assert_eq!(reading_seconds("one"), 3.0);
-        assert_eq!(reading_seconds(&"word ".repeat(200)), 9.0);
+        assert!((reading_seconds("one") - 1.3).abs() < 1e-9);
+        assert!((reading_seconds(&"x".repeat(60)) - 3.3).abs() < 1e-9);
     }
 
     #[test]
@@ -484,17 +848,29 @@ diff --git a/big.go b/big.go
 ";
         let found = excerpts(diff);
         assert_eq!(found.iter().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["big.go", "small.go"]);
-        assert_eq!(
-            found[0].lines,
-            ["b", "c", "d", "-e", "+E", "+F", "+G", " h"].map(|l| if l.len() == 1 { format!(" {l}") } else { l.to_owned() })
-        );
+        assert_eq!(found[0].lines, [" b", " c", " d", "-e", "+E", "+F", "+G", " h"]);
         assert_eq!(excerpts(""), Vec::<Excerpt>::new());
     }
 
     #[test]
-    fn why_is_the_first_paragraph_of_prose() {
-        let description = "<!-- attribution -->\n_Requested by **Ryan**_\n\n## What was wrong\n\nPloeg sent the writer back at the first **failing** job.\nOthers still ran.\n\nSecond paragraph.\n";
-        assert_eq!(why(description), "Ploeg sent the writer back at the first failing job. Others still ran.");
+    fn the_problem_is_the_first_sentence_of_prose_that_says_enough() {
+        let description = "<!-- attribution -->\n_Requested by **Ryan**_\n\n## What was wrong\n\nPloeg sent the writer back at the first **failing** job, before the others reported. Others still ran.\n\nSecond paragraph.\n";
+        assert_eq!(why(description), "Ploeg sent the writer back at the first failing job, before the others reported.");
+        assert_eq!(why("Short. And then the rest of what went wrong here."), "Short. And then the rest of what went wrong here.");
         assert_eq!(why(""), "");
+    }
+
+    #[test]
+    fn a_title_reads_without_its_commit_prefix() {
+        assert_eq!(headline("feat(agents): fill in the Team by what matters most"), "Fill in the Team by what matters most");
+        assert_eq!(headline("fix!: keep it"), "Keep it");
+        assert_eq!(headline("Note: this stays"), "Note: this stays");
+        assert_eq!(headline("count the last item"), "Count the last item");
+    }
+
+    #[test]
+    fn a_ticket_is_capitals_a_hyphen_and_digits() {
+        assert_eq!(ticket("Work from the board carries VIK-123, see https://x"), "VIK-123");
+        assert_eq!(ticket("utf-8 and A-1 and fix-up"), "");
     }
 }

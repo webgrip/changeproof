@@ -68,8 +68,8 @@ pub struct WebSurface {
     pub grep: Option<String>,
     #[serde(default)]
     pub base_url: Option<String>,
-    /// Milliseconds Playwright waits after each action, so a person can follow the film.
-    #[serde(default = "default_slow_mo")]
+    /// Milliseconds Playwright waits after each action, on top of the pace its cursor sets.
+    #[serde(default)]
     pub slow_mo: u32,
     /// A test's title to the criterion it proves, when the title is not the criterion.
     #[serde(default)]
@@ -78,10 +78,6 @@ pub struct WebSurface {
 
 fn default_web_tests() -> String {
     "proof/web".to_owned()
-}
-
-fn default_slow_mo() -> u32 {
-    300
 }
 
 /// HTTP proofs: Hurl files run against the application on both sides.
@@ -195,7 +191,7 @@ mod tests {
         )
         .unwrap();
         let web = served.web.unwrap();
-        assert_eq!((web.tests.as_str(), web.slow_mo, served.app.unwrap().ready_seconds), ("proof/web", 300, 120));
+        assert_eq!((web.tests.as_str(), web.slow_mo, served.app.unwrap().ready_seconds), ("proof/web", 0, 120));
         assert_eq!(served.api.unwrap().proofs[0].file, "proof/api/total.hurl");
     }
 }
