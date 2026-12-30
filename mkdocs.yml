@@ -1,5 +1,7 @@
 site_name: changeproof
 site_description: Evidence for a merge request that a reviewer can watch, made from its own tests
+repo_url: https://github.com/webgrip/changeproof
+edit_uri: edit/main/docs/
 docs_dir: docs
 strict: true
 plugins:

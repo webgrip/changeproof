@@ -7,6 +7,10 @@ metadata:
   description: Evidence for a merge request that a reviewer can watch, made from its own tests
   annotations:
     backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: webgrip/changeproof
+  links:
+    - url: https://github.com/webgrip/changeproof
+      title: Repository
   tags:
     - rust
     - testing
