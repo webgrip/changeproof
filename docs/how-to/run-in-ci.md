@@ -38,7 +38,8 @@ no uploads in comments, so the comment links to the artifact; screens show in th
 | `token` | `github.token` |
 
 Install what your surfaces need before it: Node and a Playwright browser for `[web]`, Hurl for `[api]`,
-VHS for `[cli]`. ffmpeg and Chrome are on GitHub's Ubuntu runners.
+VHS for `[cli]`. ffmpeg and Chrome are on GitHub's Ubuntu runners. Hurl's Linux release is built for
+Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04`.
 
 ## GitLab CI
 

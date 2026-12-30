@@ -124,9 +124,13 @@ fn a_fix_that_does_not_work_is_broken_and_fails_the_run() {
 
 fn web_tools_present() -> bool {
     let has = |tool: &str, arg: &str| Command::new(tool).arg(arg).output().is_ok_and(|o| o.status.success());
-    let all = has("npm", "--version") && has("hurl", "--version") && has("ffmpeg", "-version");
-    assert!(all || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but npm, hurl or ffmpeg is missing");
-    all
+    let missing: Vec<&str> = [("npm", "--version"), ("hurl", "--version"), ("ffmpeg", "-version")]
+        .into_iter()
+        .filter(|(tool, arg)| !has(tool, arg))
+        .map(|(tool, _)| tool)
+        .collect();
+    assert!(missing.is_empty() || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but {missing:?} cannot run");
+    missing.is_empty()
 }
 
 #[test]
