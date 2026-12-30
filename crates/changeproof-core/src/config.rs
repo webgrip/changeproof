@@ -22,6 +22,10 @@ pub struct CliSurface {
     #[serde(default)]
     pub build: Option<String>,
     pub proofs: Vec<CliProof>,
+    /// Patterns for output that changes on every run, such as a duration; blanked before two runs'
+    /// screens are compared.
+    #[serde(default)]
+    pub mask: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -69,6 +73,7 @@ mod tests {
             r#"
             [cli]
             build = "make"
+            mask = ['\d+\.\d+s']
             proofs = [{ tape = "proof/cli/total.tape", criterion = "The total includes every price" }]
             [unit]
             command = "pytest --junitxml=report.xml"

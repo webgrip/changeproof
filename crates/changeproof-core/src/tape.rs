@@ -5,13 +5,15 @@ use crate::evidence::Outcome;
 
 const DEFAULT_TYPING: f64 = 0.05;
 const DEFAULT_WAIT: f64 = 2.0;
+/// A line that holds only VHS's shell prompt: the command finished, whatever it printed.
+const PROMPT_BACK: &str = r"(?m:^>\s*$)";
 
 /// A VHS tape made ready to record both sides, and what it expects to see.
 ///
 /// VHS stops without a video when a `Wait` never matches, and the side before the change is exactly
-/// where an expectation must be allowed to fail. So every `Wait /pattern/` becomes a `Sleep` of its
-/// timeout, which also fixes the timing, and changeproof checks the pattern afterwards against the
-/// screen text VHS wrote.
+/// where an expectation must be allowed to fail. So every `Wait /pattern/` waits for the pattern or for
+/// the shell prompt to come back, whichever comes first, and changeproof checks the pattern afterwards
+/// against the screen text VHS wrote.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recording {
     pub tape: String,
@@ -54,6 +56,7 @@ pub fn rewrite(tape: &str, video: &str, screen: &str) -> Result<Recording, Strin
             }
             "Wait" | "Wait+Screen" | "Wait+Line" => {
                 let wait = at.unwrap_or(DEFAULT_WAIT);
+                let ms = (wait * 1000.0).round();
                 if let Some(pattern) = slashed(rest) {
                     Regex::new(pattern).map_err(|e| format!("line {}: the pattern /{pattern}/ is not valid: {e}", n + 1))?;
                     steps.push(TapeStep {
@@ -62,8 +65,10 @@ pub fn rewrite(tape: &str, video: &str, screen: &str) -> Result<Recording, Strin
                         end: clock + wait,
                         expect: Some(pattern.to_owned()),
                     });
+                    out.push(format!("Wait+Screen@{ms}ms /(?:{pattern})|{PROMPT_BACK}/"));
+                } else {
+                    out.push(format!("Wait@{ms}ms"));
                 }
-                out.push(format!("Sleep {}ms", (wait * 1000.0).round()));
                 clock += wait;
                 continue;
             }
@@ -132,6 +137,14 @@ pub fn last_frame(screen: &str) -> String {
     last.lines().map(str::trim_end).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
+/// The screen with every match of the masks replaced by `…`, so output that differs on every run, such
+/// as a duration, does not make two runs of one commit look different.
+pub fn masked(text: &str, masks: &[String]) -> Result<String, String> {
+    masks.iter().try_fold(text.to_owned(), |acc, m| {
+        Regex::new(m).map(|r| r.replace_all(&acc, "…").into_owned()).map_err(|e| format!("the mask /{m}/ is not valid: {e}"))
+    })
+}
+
 /// A short fingerprint of what the terminal showed at the end, to tell "passed with other output" apart.
 #[must_use]
 pub fn fingerprint(text: &str) -> String {
@@ -157,11 +170,11 @@ Screenshot shot.png
 "#;
 
     #[test]
-    fn outputs_are_replaced_and_a_wait_becomes_a_sleep_with_an_expectation() {
+    fn outputs_are_replaced_and_a_wait_also_ends_when_the_prompt_returns() {
         let r = rewrite(TAPE, "/out/a.mp4", "/out/a.txt").unwrap();
         assert_eq!(
             r.tape,
-            "Output \"/out/a.mp4\"\nOutput \"/out/a.txt\"\nSet Shell bash\nSet TypingSpeed 100ms\nType \"total 10 20\"\nEnter\nSleep 3000ms\nSleep 1s\n"
+            "Output \"/out/a.mp4\"\nOutput \"/out/a.txt\"\nSet Shell bash\nSet TypingSpeed 100ms\nType \"total 10 20\"\nEnter\nWait+Screen@3000ms /(?:Total: 30)|(?m:^>\\s*$)/\nSleep 1s\n"
         );
         let summary: Vec<(&str, f64, f64, Option<&str>)> = r
             .steps
@@ -191,6 +204,13 @@ Screenshot shot.png
         let r = rewrite(TAPE, "v", "t").unwrap();
         assert_eq!(judge(&r.steps, "> total 10 20\nTotal: 30\n").unwrap(), [Outcome::Passed, Outcome::Passed]);
         assert_eq!(judge(&r.steps, "> total 10 20\nTotal: 10\n").unwrap(), [Outcome::Passed, Outcome::Failed]);
+    }
+
+    #[test]
+    fn a_mask_hides_what_changes_on_every_run() {
+        let masks = vec![r"\d+\.\d+s".to_owned()];
+        assert_eq!(masked("ok  pkg  0.007s", &masks).unwrap(), masked("ok  pkg  0.006s", &masks).unwrap());
+        assert!(masked("x", &["(".to_owned()]).is_err());
     }
 
     #[test]
