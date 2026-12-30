@@ -16,3 +16,10 @@ outside the repository and pass it with `--config`. The merge request stays as i
 
 The timings per phase are printed and kept in `manifest.json`. A worked example, with numbers:
 [the trial on ploeg-hq/ploeg#719](../research/2026-12-30-trial-on-ploeg-pr-719.md).
+
+## A merge request without proofs
+
+Write the proofs in a folder laid out as the repository is, such as `proofs/proof/web/team.spec.mjs`, and
+pass `--proofs proofs`: changeproof copies it into both sides before anything runs. Write each test so it
+stands alone; an application that keeps its state between tests, such as a demo, otherwise shows the
+second test what the first one did.

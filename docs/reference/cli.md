@@ -3,7 +3,7 @@
 ## changeproof run
 
 ```sh
-changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--title TEXT] [--require-all]
+changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--title TEXT] [--proofs DIR] [--require-all]
 ```
 
 Checks out base and head in two worktrees, runs every proof in `changeproof.toml` against both, and writes
