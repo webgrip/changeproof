@@ -73,6 +73,14 @@ pub enum Outcome {
 }
 
 impl Evidence {
+    /// Evidence with its proofs in one order (before first, then by id), whatever order the tools reported
+    /// them in: a test runner that runs tests in parallel lists them differently on every run.
+    #[must_use]
+    pub fn new(base: String, head: String, mut proofs: Vec<Proof>) -> Self {
+        proofs.sort_by(|a, b| (a.side == Side::After, &a.id).cmp(&(b.side == Side::After, &b.id)));
+        Self { version: EVIDENCE_VERSION, base, head, proofs }
+    }
+
     pub fn parse(json: &str) -> Result<Self, EvidenceError> {
         let evidence: Self = serde_json::from_str(json).map_err(|e| EvidenceError::Invalid(e.to_string()))?;
         if evidence.version != EVIDENCE_VERSION {
@@ -102,6 +110,28 @@ impl std::error::Error for EvidenceError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proofs_come_out_in_one_order_whatever_order_they_came_in() {
+        let proof = |id: &str, side: Side| Proof {
+            id: id.into(),
+            surface: Surface::Unit,
+            criterion: id.into(),
+            side,
+            outcome: Outcome::Passed,
+            steps: vec![],
+            media: None,
+            detail: None,
+            observed: None,
+        };
+        let one =
+            Evidence::new("a".into(), "b".into(), vec![proof("t/2", Side::After), proof("t/1", Side::Before), proof("t/1", Side::After)]);
+        let two =
+            Evidence::new("a".into(), "b".into(), vec![proof("t/1", Side::After), proof("t/2", Side::After), proof("t/1", Side::Before)]);
+        assert_eq!(one, two);
+        let order: Vec<(&str, Side)> = one.proofs.iter().map(|p| (p.id.as_str(), p.side)).collect();
+        assert_eq!(order, [("t/1", Side::Before), ("t/1", Side::After), ("t/2", Side::After)]);
+    }
 
     #[test]
     fn an_unknown_field_or_version_is_refused() {

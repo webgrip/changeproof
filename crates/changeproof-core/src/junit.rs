@@ -65,6 +65,17 @@ fn attr(e: &quick_xml::events::BytesStart<'_>, key: &str) -> Result<Option<Strin
     Ok(None)
 }
 
+/// The criterion a test proves: its mapping, else its parent test's mapping (a subtest such as Go's
+/// `Parent/case` proves what its parent proves), else its own name read as words.
+#[must_use]
+pub fn criterion_for(case: &Case, mapped: &std::collections::BTreeMap<String, String>) -> String {
+    let parent = case
+        .name
+        .split_once('/')
+        .map(|(parent_name, _)| format!("{}{parent_name}", &case.id[..case.id.len().saturating_sub(case.name.len())]));
+    mapped.get(&case.id).or_else(|| parent.as_ref().and_then(|p| mapped.get(p))).cloned().unwrap_or_else(|| criterion_from_name(&case.name))
+}
+
 /// The criterion a test proves when nothing maps it: its name, with underscores read as spaces and a
 /// `test_` prefix dropped.
 #[must_use]
@@ -104,6 +115,17 @@ mod tests {
     #[test]
     fn a_broken_report_is_an_error_not_an_empty_list() {
         assert!(parse("<testsuite><testcase name=\"a\"></testsuite>").is_err());
+    }
+
+    #[test]
+    fn a_subtest_proves_what_its_parent_proves() {
+        let mapped = std::collections::BTreeMap::from([("pkg::TestLink".to_owned(), "A link answers".to_owned())]);
+        let case = |id: &str, name: &str| Case { id: id.into(), name: name.into(), outcome: Outcome::Passed, message: None };
+        assert_eq!(criterion_for(&case("pkg::TestLink/without_address", "TestLink/without_address"), &mapped), "A link answers");
+        assert_eq!(criterion_for(&case("pkg::TestLink", "TestLink"), &mapped), "A link answers");
+        assert_eq!(criterion_for(&case("pkg::test_other", "test_other"), &mapped), "Other");
+        let go = std::collections::BTreeMap::from([("github.com/o/r/pkg::TestLink".to_owned(), "A link answers".to_owned())]);
+        assert_eq!(criterion_for(&case("github.com/o/r/pkg::TestLink/without_address", "TestLink/without_address"), &go), "A link answers");
     }
 
     #[test]
