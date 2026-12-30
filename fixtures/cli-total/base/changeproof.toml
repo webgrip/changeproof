@@ -1,0 +1,11 @@
+[cli]
+proofs = [{ tape = "proof/cli/total.tape", criterion = "The total includes every price" }]
+
+[unit]
+command = "python3 -m pytest -q -p no:cacheprovider --junitxml=.changeproof-junit.xml tests"
+report = ".changeproof-junit.xml"
+from_head = ["tests"]
+criteria = { "tests.test_total::test_total_includes_every_price" = "The total includes every price" }
+
+[guard]
+deny = ["@real-customer.example"]
