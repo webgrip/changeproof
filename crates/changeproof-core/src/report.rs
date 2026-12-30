@@ -17,13 +17,20 @@ pub fn render(evidence: &Evidence, description: &str) -> Report {
     let mut md = String::new();
     let _ = writeln!(md, "{MARKER}\n## Proof\n");
     let _ = writeln!(md, "`{}` → `{}`\n", short(&evidence.base), short(&evidence.head));
+    let quiet = |j: &&Judged| j.surface == Surface::Unit && j.verdict == Verdict::StillHolds;
+    let unchanged = judged.iter().filter(quiet).count();
+    let rows: Vec<&Judged> = judged.iter().filter(|j| !quiet(j)).collect();
     if judged.is_empty() {
         md.push_str("No proofs ran.\n");
-    } else {
+    } else if !rows.is_empty() {
         md.push_str("| Criterion | Surface | Result |\n| --- | --- | --- |\n");
-        for j in &judged {
+        for j in &rows {
             let _ = writeln!(md, "| {} | {} | {} |", cell(j.criterion), surface(j.surface), result(j.verdict));
         }
+    }
+    if unchanged > 0 {
+        let (noun, verb) = if unchanged == 1 { ("test", "passes") } else { ("tests", "pass") };
+        let _ = writeln!(md, "\n{unchanged} other {noun} passed before and still {verb}.");
     }
     if !missing.is_empty() {
         md.push_str("\n### Without proof\n\n");
@@ -103,6 +110,21 @@ mod tests {
         let report = render(&Evidence::parse(EVIDENCE).unwrap(), DESCRIPTION);
         assert_eq!(report.markdown, include_str!("../tests/golden/report.md"));
         assert_eq!((report.broken, report.without_proof), (1, 1));
+    }
+
+    #[test]
+    fn unit_tests_that_kept_passing_are_counted_not_listed() {
+        let json = r#"{"version":1,"base":"a","head":"b","proofs":[
+          {"id":"t1","surface":"unit","criterion":"One","side":"before","outcome":"passed"},
+          {"id":"t1","surface":"unit","criterion":"One","side":"after","outcome":"passed"},
+          {"id":"t2","surface":"unit","criterion":"Two","side":"before","outcome":"passed"},
+          {"id":"t2","surface":"unit","criterion":"Two","side":"after","outcome":"passed"},
+          {"id":"t3","surface":"unit","criterion":"Three","side":"before","outcome":"failed"},
+          {"id":"t3","surface":"unit","criterion":"Three","side":"after","outcome":"passed"}]}"#;
+        let report = render(&Evidence::parse(json).unwrap(), "");
+        assert!(report.markdown.contains("| Three | test | ✅ shown"));
+        assert!(!report.markdown.contains("| One |"));
+        assert!(report.markdown.contains("2 other tests passed before and still pass."));
     }
 
     #[test]

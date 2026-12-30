@@ -11,6 +11,10 @@ repository.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+quick-xml = "0.43"
+regex = "1.12"
+sha2 = "0.11"
+toml = "1.1"
 
 [lints]
 workspace = true
