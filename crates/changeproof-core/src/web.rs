@@ -107,6 +107,10 @@ pub fn recorded(tests: &[Test], criteria: &BTreeMap<String, String>, _side: Side
 #[must_use]
 pub fn short_error(message: &str) -> String {
     let lines: Vec<&str> = message.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let compared = lines.iter().any(|l| l.starts_with("Expected") || l.starts_with("Received"));
+    if !compared && let Some(target) = lines.iter().find_map(|l| l.strip_prefix("- waiting for ")) {
+        return format!("the page never showed {target}");
+    }
     let pick: Vec<&str> = lines
         .iter()
         .copied()
@@ -161,6 +165,13 @@ mod tests {
         );
         assert_eq!(web.detail.as_deref(), Some("Expected: \"€42.50\"; Received: \"€30.00\"; Timeout: 2000ms"));
         assert_eq!((web.video.as_deref(), web.screenshot.as_deref()), (Some("/w/v.webm"), Some("/w/a.png")));
+    }
+
+    #[test]
+    fn an_action_that_timed_out_names_what_the_page_never_showed() {
+        let message =
+            "TimeoutError: locator.selectOption: Timeout 4000ms exceeded.\nCall log:\n  - waiting for getByLabel('Fill it in for me')\n";
+        assert_eq!(short_error(message), "the page never showed getByLabel('Fill it in for me')");
     }
 
     #[test]
