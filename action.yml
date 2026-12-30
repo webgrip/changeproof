@@ -1,0 +1,96 @@
+name: changeproof
+description: Films a pull request's change before and after, from its own tests, and puts the film and verdict on the pull request.
+branding:
+  icon: film
+  color: green
+inputs:
+  version:
+    description: The changeproof release to use, such as v1.4.0, or latest.
+    default: latest
+  base:
+    description: The commit the pull request goes into.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: The pull request's commit.
+    default: ${{ github.event.pull_request.head.sha }}
+  title:
+    description: The title the film opens with.
+    default: ${{ github.event.pull_request.title }}
+  description:
+    description: The text with the acceptance criteria.
+    default: ${{ github.event.pull_request.body }}
+  publish:
+    description: Put the film and report on the pull request as one comment.
+    default: "true"
+  require-all:
+    description: Fail when a criterion has no proof.
+    default: "false"
+  token:
+    description: A token that may comment on the pull request.
+    default: ${{ github.token }}
+outputs:
+  package:
+    description: The folder with the film, evidence and report.
+    value: ${{ steps.run.outputs.package }}
+  result:
+    description: proven, broken, refused or without-proof.
+    value: ${{ steps.run.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - name: Install changeproof
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        asset="changeproof-x86_64-unknown-linux-gnu.tar.gz"
+        if [ "$VERSION" = "latest" ]; then url="https://github.com/webgrip/changeproof/releases/latest/download/$asset"; else url="https://github.com/webgrip/changeproof/releases/download/$VERSION/$asset"; fi
+        mkdir -p "$RUNNER_TEMP/changeproof-bin"
+        curl -fsSL "$url" | tar xz -C "$RUNNER_TEMP/changeproof-bin"
+        echo "$RUNNER_TEMP/changeproof-bin" >> "$GITHUB_PATH"
+    - name: Run the proofs on both sides
+      id: run
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        TITLE: ${{ inputs.title }}
+        DESCRIPTION: ${{ inputs.description }}
+        REQUIRE_ALL: ${{ inputs.require-all }}
+      run: |
+        set -uo pipefail
+        git fetch --no-tags --quiet origin "$BASE" "$HEAD" || true
+        printf '%s' "$DESCRIPTION" > "$RUNNER_TEMP/changeproof-description.md"
+        out="$RUNNER_TEMP/changeproof"
+        extra=()
+        if [ "$REQUIRE_ALL" = "true" ]; then extra+=(--require-all); fi
+        changeproof run --base "$BASE" --head "$HEAD" --description "$RUNNER_TEMP/changeproof-description.md" --title "$TITLE" --out "$out" "${extra[@]}"
+        code=$?
+        case "$code" in 0) result=proven ;; 1) result=broken ;; 2) result=refused ;; 3) result=without-proof ;; *) result=error ;; esac
+        { echo "package=$out"; echo "result=$result"; echo "code=$code"; } >> "$GITHUB_OUTPUT"
+        if [ -f "$out/report.md" ]; then cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+    - name: Keep the package
+      id: upload
+      if: always() && steps.run.outputs.result != 'refused' && steps.run.outputs.result != 'error'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: changeproof
+        path: ${{ steps.run.outputs.package }}
+        retention-days: 30
+    - name: Comment on the pull request
+      if: inputs.publish == 'true' && github.event.pull_request.number && steps.run.outputs.result != 'refused' && steps.run.outputs.result != 'error'
+      shell: bash
+      env:
+        CHANGEPROOF_TOKEN: ${{ inputs.token }}
+        NUMBER: ${{ github.event.pull_request.number }}
+        FILM: ${{ steps.upload.outputs.artifact-url }}
+      run: changeproof publish "${{ steps.run.outputs.package }}" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"}
+    - name: Fail when a proof is broken
+      if: steps.run.outputs.code != '0'
+      shell: bash
+      env:
+        RESULT: ${{ steps.run.outputs.result }}
+      run: |
+        echo "changeproof: $RESULT"
+        exit 1

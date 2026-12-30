@@ -4,6 +4,7 @@
   "plugins": [
     "@semantic-release/commit-analyzer",
     "@semantic-release/release-notes-generator",
-    "@semantic-release/github"
+    ["@semantic-release/exec", { "prepareCmd": "scripts/package.sh ${nextRelease.version}" }],
+    ["@semantic-release/github", { "assets": [{ "path": "dist/changeproof-x86_64-unknown-linux-gnu.tar.gz", "label": "changeproof for Linux x86_64" }] }]
   ]
 }
