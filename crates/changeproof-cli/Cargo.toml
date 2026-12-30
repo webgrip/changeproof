@@ -1,0 +1,23 @@
+[package]
+name = "changeproof-cli"
+description = "The changeproof command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "changeproof"
+path = "src/main.rs"
+
+[dependencies]
+changeproof-core.workspace = true
+serde_json.workspace = true
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27"
