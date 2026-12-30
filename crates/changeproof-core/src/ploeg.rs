@@ -31,10 +31,17 @@ fn result(row: &str, judged: &[Judged<'_>]) -> Value {
         let detail = broken.after.and_then(|a| a.detail.as_deref()).unwrap_or("it fails on the merge request's commit");
         return json!({ "doneWhen": row, "result": "not_shown", "note": clip(&format!("{}: {detail}", label(broken))) });
     }
-    let shown: Vec<&&Judged> = proofs.iter().filter(|j| matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof)).collect();
-    if !shown.is_empty() {
-        let names: Vec<String> = shown.iter().map(|j| label(j)).collect();
-        return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("failed before, passes now: {}", names.join(", "))) });
+    let names = |verdict: Verdict| proofs.iter().filter(|j| j.verdict == verdict).map(|j| label(j)).collect::<Vec<_>>();
+    let (changed, new) = (names(Verdict::Shown), names(Verdict::ShownByNewProof));
+    if !changed.is_empty() || !new.is_empty() {
+        let mut parts = Vec::new();
+        if !changed.is_empty() {
+            parts.push(format!("failed before, passes now: {}", changed.join(", ")));
+        }
+        if !new.is_empty() {
+            parts.push(format!("new, passes now: {}", new.join(", ")));
+        }
+        return json!({ "doneWhen": row, "result": "shown", "note": clip(&parts.join("; ")) });
     }
     if let Some(holds) = proofs.iter().find(|j| j.verdict == Verdict::StillHolds) {
         return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("passes now, and passed before: {}", label(holds))) });
@@ -91,6 +98,14 @@ mod tests {
         assert_eq!(results, [("A linked row works", "shown"), ("It never breaks", "not_shown"), ("Docs explain it", "not_tried")]);
         assert_eq!(report["criteria"][1]["note"], "test broken: expected 1");
         assert_eq!(report["criteria"][0]["note"], "failed before, passes now: test shown");
+    }
+
+    #[test]
+    fn a_new_test_is_not_said_to_have_failed_before() {
+        let json = r#"{"version":1,"base":"a","head":"b","proofs":[
+          {"id":"unit:p::TestNew","surface":"unit","criterion":"New behaviour","side":"after","outcome":"passed"}]}"#;
+        let report = report(&Evidence::parse(json).unwrap(), "", None);
+        assert_eq!(report["criteria"][0]["note"], "new, passes now: test TestNew");
     }
 
     #[test]
