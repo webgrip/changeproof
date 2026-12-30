@@ -4,7 +4,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use changeproof_core::config::Config;
 use changeproof_core::evidence::{Evidence, Proof, Side};
-use changeproof_core::{guard, ploeg, report};
+use changeproof_core::{film, guard, ploeg, report};
 
 use crate::{compose, surfaces};
 
@@ -17,6 +17,7 @@ pub struct Request {
     pub out: Option<PathBuf>,
     pub description: Option<PathBuf>,
     pub config: Option<PathBuf>,
+    pub title: Option<String>,
     pub require_all: bool,
 }
 
@@ -102,19 +103,45 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
         proofs.extend(surfaces::cli(&config, tree, &after, &out)?);
         clock.lap(&format!("cli {side}"));
     }
-    let evidence = Evidence::new(base, head, proofs);
-    std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
-
     let description = match &request.description {
         Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
         None => String::new(),
     };
+    let about = film::About {
+        title: match &request.title {
+            Some(t) => t.clone(),
+            None => git(&repo, &["log", "-1", "--format=%s", &head])?,
+        },
+        why: film::why(&description),
+    };
+    let code = film::excerpts(&git(
+        &repo,
+        &[
+            "diff",
+            "-U3",
+            "--no-color",
+            &base,
+            &head,
+            "--",
+            ".",
+            ":(glob,exclude)**/*_test.*",
+            ":(glob,exclude)**/test_*",
+            ":(glob,exclude)**/*.test.*",
+            ":(glob,exclude)**/*.spec.*",
+            ":(glob,exclude)**/test/**",
+            ":(glob,exclude)**/tests/**",
+            ":(glob,exclude)**/__tests__/**",
+            ":(glob,exclude)**/testdata/**",
+            ":(glob,exclude)**/*.md",
+            ":(glob,exclude)docs/**",
+        ],
+    )?);
+    let evidence = Evidence::new(base, head, proofs);
+    std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
+    std::fs::write(out.join("film.json"), serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code }))? + "\n")?;
     let rendered = report::render(&evidence, &description);
     std::fs::write(out.join("report.md"), &rendered.markdown)?;
-    compose::video(&evidence, &out)?;
-    let film = out.join("proof.mp4").exists().then_some("proof.mp4");
-    let for_ploeg = ploeg::report(&evidence, &description, film);
-    std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&for_ploeg)? + "\n")?;
+    finish_film(&evidence, &description, &about, &code, &out)?;
     clock.lap("compose");
 
     drop(before);
@@ -216,11 +243,32 @@ pub fn recompose(out: &Path, description: Option<&Path>) -> Result<()> {
         .and_then(|m| m.get("seconds").and_then(|s| s.as_object().cloned()))
         .map(|s| s.into_iter().filter_map(|(k, v)| v.as_f64().map(|v| (k, v))).collect())
         .unwrap_or_default();
+    let saved: serde_json::Value =
+        std::fs::read_to_string(out.join("film.json")).ok().and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
+    let about: film::About = serde_json::from_value(saved["about"].clone()).unwrap_or_default();
+    let about = film::About { why: if description.is_empty() { about.why } else { film::why(&description) }, ..about };
+    let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
     std::fs::remove_file(out.join("proof.mp4")).ok();
-    compose::video(&evidence, out)?;
-    std::fs::remove_dir_all(out.join(".work")).ok();
-    let film = out.join("proof.mp4").exists().then_some("proof.mp4");
     std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;
-    std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&ploeg::report(&evidence, &description, film))? + "\n")?;
+    finish_film(&evidence, &description, &about, &code, out)?;
+    std::fs::remove_dir_all(out.join(".work")).ok();
     compose::manifest(&evidence, out, &laps)
+}
+
+/// Makes `proof.mp4` and Ploeg's `report.json`, with the second at which each criterion is shown.
+fn finish_film(evidence: &Evidence, description: &str, about: &film::About, code: &[film::Excerpt], out: &Path) -> Result<()> {
+    let plan = film::plan(evidence, description, about, code);
+    let starts = compose::video(&plan, out)?;
+    let made = out.join("proof.mp4").exists().then_some("proof.mp4");
+    let mut for_ploeg = ploeg::report(evidence, description, made);
+    if let Some(rows) = for_ploeg["criteria"].as_array_mut() {
+        for row in rows {
+            let text = row["doneWhen"].as_str().unwrap_or_default().to_owned();
+            if let Some((_, at)) = starts.iter().find(|(c, _)| changeproof_core::criteria::same(c, &text)) {
+                row["seconds"] = serde_json::json!(at);
+            }
+        }
+    }
+    std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&for_ploeg)? + "\n")?;
+    Ok(())
 }
