@@ -4,6 +4,7 @@
 pub mod config;
 pub mod criteria;
 pub mod evidence;
+pub mod film;
 pub mod glob;
 pub mod guard;
 pub mod junit;

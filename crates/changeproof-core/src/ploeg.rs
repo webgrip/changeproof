@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::criteria;
-use crate::evidence::Evidence;
+use crate::evidence::{Evidence, Surface};
 use crate::verdict::{Judged, Verdict, judge};
 
 /// The report Ploeg reads at `change-proof/report.json` (its contract `change-proof.v1`): one result per
@@ -29,17 +29,27 @@ fn result(row: &str, judged: &[Judged<'_>]) -> Value {
     let proofs: Vec<&Judged> = judged.iter().filter(|j| criteria::same(j.criterion, row)).collect();
     if let Some(broken) = proofs.iter().find(|j| j.verdict == Verdict::Broken) {
         let detail = broken.after.and_then(|a| a.detail.as_deref()).unwrap_or("it fails on the merge request's commit");
-        return json!({ "doneWhen": row, "result": "not_shown", "note": clip(&format!("{}: {detail}", broken.id)) });
+        return json!({ "doneWhen": row, "result": "not_shown", "note": clip(&format!("{}: {detail}", label(broken))) });
     }
     let shown: Vec<&&Judged> = proofs.iter().filter(|j| matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof)).collect();
     if !shown.is_empty() {
-        let names: Vec<&str> = shown.iter().map(|j| j.id).collect();
+        let names: Vec<String> = shown.iter().map(|j| label(j)).collect();
         return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("failed before, passes now: {}", names.join(", "))) });
     }
     if let Some(holds) = proofs.iter().find(|j| j.verdict == Verdict::StillHolds) {
-        return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("passes now, and passed before: {}", holds.id)) });
+        return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("passes now, and passed before: {}", label(holds))) });
     }
     json!({ "doneWhen": row, "result": "not_tried", "note": "No proof names this criterion." })
+}
+
+/// How a person names a proof: the terminal recording by its tape, a test by its name.
+fn label(j: &Judged<'_>) -> String {
+    let id = j.id.split_once(':').map_or(j.id, |(_, rest)| rest);
+    match j.surface {
+        Surface::Cli => format!("terminal {}", id.rsplit('/').next().unwrap_or(id)),
+        Surface::Unit => format!("test {}", id.rsplit("::").next().unwrap_or(id)),
+        _ => id.to_owned(),
+    }
 }
 
 fn clip(text: &str) -> String {
@@ -69,7 +79,8 @@ mod tests {
             .map(|c| (c["doneWhen"].as_str().unwrap(), c["result"].as_str().unwrap()))
             .collect();
         assert_eq!(results, [("A linked row works", "shown"), ("It never breaks", "not_shown"), ("Docs explain it", "not_tried")]);
-        assert_eq!(report["criteria"][1]["note"], "unit:t::broken: expected 1");
+        assert_eq!(report["criteria"][1]["note"], "test broken: expected 1");
+        assert_eq!(report["criteria"][0]["note"], "failed before, passes now: test shown");
     }
 
     #[test]

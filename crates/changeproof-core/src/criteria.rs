@@ -86,6 +86,12 @@ fn list_item(line: &str) -> Option<&str> {
 /// address still matches the row that had it.
 #[must_use]
 pub fn normalize(text: &str) -> String {
+    plain_words(text).trim_end_matches(['.', ':']).to_lowercase()
+}
+
+/// Markdown as plain words: a link reads as its text, emphasis and code marks go, spacing is single.
+#[must_use]
+pub fn plain_words(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('[') {
@@ -101,7 +107,7 @@ pub fn normalize(text: &str) -> String {
     }
     plain.push_str(rest);
     let stripped: String = plain.chars().filter(|c| !matches!(c, '*' | '`' | '_')).collect();
-    stripped.split_whitespace().collect::<Vec<_>>().join(" ").trim_end_matches(['.', ':']).to_lowercase()
+    stripped.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Whether a proof's criterion is the same row as a criterion in the description.
