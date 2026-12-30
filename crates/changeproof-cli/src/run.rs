@@ -1,0 +1,157 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+use changeproof_core::config::Config;
+use changeproof_core::evidence::{EVIDENCE_VERSION, Evidence, Proof, Side};
+use changeproof_core::{guard, report};
+
+use crate::{compose, surfaces};
+
+/// What `changeproof run` needs from the command line.
+#[derive(Debug)]
+pub struct Request {
+    pub repo: PathBuf,
+    pub base: String,
+    pub head: String,
+    pub out: Option<PathBuf>,
+    pub description: Option<PathBuf>,
+    pub require_all: bool,
+}
+
+/// How a run ended, for the exit code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Proven,
+    Broken,
+    WithoutProof,
+    Refused,
+}
+
+/// One side's checkout, made with `git worktree` and removed when dropped.
+#[derive(Debug)]
+pub struct Worktree {
+    repo: PathBuf,
+    pub path: PathBuf,
+    pub side: Side,
+}
+
+impl Drop for Worktree {
+    fn drop(&mut self) {
+        let _ = git(&self.repo, &["worktree", "remove", "--force", &self.path.display().to_string()]);
+    }
+}
+
+pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
+    let repo = request.repo.canonicalize().with_context(|| format!("cannot open {}", request.repo.display()))?;
+    let base = git(&repo, &["rev-parse", "--verify", &format!("{}^{{commit}}", request.base)])?;
+    let head = git(&repo, &["rev-parse", "--verify", &format!("{}^{{commit}}", request.head)])?;
+    let out = match &request.out {
+        Some(o) => o.clone(),
+        None => repo.join(".changeproof").join(&head[..12]),
+    };
+    if out.exists() {
+        std::fs::remove_dir_all(&out).with_context(|| format!("cannot clear {}", out.display()))?;
+    }
+    std::fs::create_dir_all(out.join(".work"))?;
+    let out = out.canonicalize()?;
+
+    let after = worktree(&repo, &out, &head, Side::After)?;
+    let before = worktree(&repo, &out, &base, Side::Before)?;
+    let config_text = std::fs::read_to_string(after.path.join("changeproof.toml")).context("the head commit has no changeproof.toml")?;
+    let config = Config::parse(&config_text).map_err(anyhow::Error::msg)?;
+
+    let mut proofs: Vec<Proof> = Vec::new();
+    for tree in [&before, &after] {
+        proofs.extend(surfaces::unit(&config, tree, &after)?);
+        proofs.extend(surfaces::cli(&config, tree, &after, &out)?);
+    }
+    let evidence = Evidence { version: EVIDENCE_VERSION, base, head, proofs };
+    std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
+
+    let description = match &request.description {
+        Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
+        None => String::new(),
+    };
+    let rendered = report::render(&evidence, &description);
+    std::fs::write(out.join("report.md"), &rendered.markdown)?;
+    compose::video(&evidence, &out)?;
+
+    drop(before);
+    drop(after);
+    std::fs::remove_dir_all(out.join(".work")).ok();
+
+    let findings = scan(&out, &config.guard.deny)?;
+    for f in &findings {
+        eprintln!("refused: {} in {}", f.what, f.source);
+    }
+    compose::manifest(&evidence, &out)?;
+
+    let ending = if !findings.is_empty() {
+        Ending::Refused
+    } else if rendered.broken > 0 {
+        Ending::Broken
+    } else if request.require_all && rendered.without_proof > 0 {
+        Ending::WithoutProof
+    } else {
+        Ending::Proven
+    };
+    Ok((out, ending))
+}
+
+fn worktree(repo: &Path, out: &Path, commit: &str, side: Side) -> Result<Worktree> {
+    let name = match side {
+        Side::Before => "before",
+        Side::After => "after",
+    };
+    let path = out.join(".work").join(name);
+    git(repo, &["worktree", "add", "--detach", "--force", &path.display().to_string(), commit])?;
+    Ok(Worktree { repo: repo.to_path_buf(), path, side })
+}
+
+fn scan(out: &Path, deny: &[String]) -> Result<Vec<guard::Finding>> {
+    let mut findings = Vec::new();
+    for file in files(out)? {
+        let is_text = file.extension().is_some_and(|e| e == "md" || e == "txt" || e == "json");
+        if is_text {
+            let text = std::fs::read_to_string(&file)?;
+            let name = file.strip_prefix(out).unwrap_or(&file).display().to_string();
+            findings.extend(guard::scan(&name, &text, deny));
+        }
+    }
+    Ok(findings)
+}
+
+/// Every file under `dir`, sorted, so whatever reads them does so in one order on every machine.
+pub fn files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+pub fn git(repo: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git").arg("-C").arg(repo).args(args).output().context("cannot run git")?;
+    if !output.status.success() {
+        bail!("git {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Runs a project's own shell command in a worktree; the output is kept for the detail of a failure.
+pub fn shell(dir: &Path, command: &str) -> Result<(bool, String)> {
+    let output = Command::new("sh").arg("-c").arg(command).current_dir(dir).output().with_context(|| format!("cannot run `{command}`"))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    Ok((output.status.success(), text))
+}

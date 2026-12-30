@@ -1,3 +1,7 @@
+mod compose;
+mod run;
+mod surfaces;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -28,6 +32,30 @@ enum Command {
         #[arg(long)]
         require_all: bool,
     },
+    /// Run every proof against base and head, and write the package: evidence, report, video, manifest.
+    ///
+    /// Exits 0 when every proof holds, 1 when one is broken, 2 when the guard refused the package, 3 when a
+    /// criterion has no proof and --require-all is set.
+    Run {
+        /// The commit the merge request goes into.
+        #[arg(long)]
+        base: String,
+        /// The merge request's commit.
+        #[arg(long, default_value = "HEAD")]
+        head: String,
+        /// The repository.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Where the package goes; .changeproof/<head> in the repository by default.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// The merge request's description, for its acceptance criteria.
+        #[arg(long)]
+        description: Option<PathBuf>,
+        /// Exit 3 when a criterion in the description has no proof.
+        #[arg(long)]
+        require_all: bool,
+    },
     /// Scan files of a package for secrets and denylisted text; exits 1 on any finding.
     Guard {
         files: Vec<PathBuf>,
@@ -50,6 +78,16 @@ fn main() -> Result<ExitCode> {
             print!("{}", report.markdown);
             let fails = report.broken > 0 || (require_all && report.without_proof > 0);
             Ok(if fails { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+        }
+        Command::Run { base, head, repo, out, description, require_all } => {
+            let (out, ending) = run::run(&run::Request { repo, base, head, out, description, require_all })?;
+            println!("{}", out.display());
+            Ok(ExitCode::from(match ending {
+                run::Ending::Proven => 0,
+                run::Ending::Broken => 1,
+                run::Ending::Refused => 2,
+                run::Ending::WithoutProof => 3,
+            }))
         }
         Command::Guard { files, deny } => {
             let mut findings = Vec::new();

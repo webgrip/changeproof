@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 changeproof-core.workspace = true
 serde_json.workspace = true
+sha2 = "0.11"
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 
