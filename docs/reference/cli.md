@@ -3,7 +3,7 @@
 ## changeproof run
 
 ```sh
-changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--require-all]
+changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--title TEXT] [--require-all]
 ```
 
 Checks out base and head in two worktrees, runs every proof in `changeproof.toml` against both, and writes
@@ -17,7 +17,10 @@ repository, to try a merge request as it is. The time per phase is printed and k
 | 2 | the guard refused the package: it shows a secret or denylisted text |
 | 3 | a criterion has no proof, and `--require-all` is set |
 
-Needs on the machine: git; for `[cli]` VHS 2 and ffmpeg (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
+`--title` names the merge request in the film; without it, the head commit's subject does.
+
+Needs on the machine: git; for the film ffmpeg and a Chromium (a Playwright one is found by itself, or set
+`CHANGEPROOF_CHROME`); for `[cli]` VHS 2 (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
 point at other binaries); for `[unit]` whatever the project's test command needs.
 
 ## The package
@@ -25,9 +28,10 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | File | What |
 | --- | --- |
 | `report.md` | the merge request comment |
-| `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, so Ploeg reads it as its change proof |
+| `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, with the second in the film where it is shown, so Ploeg and Unfold read it as their change proof |
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
-| `proof.mp4` | every shown terminal proof, before then after; only when one is shown |
+| `proof.mp4` | the film: what the change is with every criterion's verdict, each shown recording before (red) then after (green), the code that changed, and the result; only when a recording shows a change |
+| `film.json` | the title, the why and the code excerpt the film shows, so `compose` can draw it again |
 | `before/cli/<tape>.mp4`, `after/cli/<tape>.mp4` | each side's recording |
 | `before/cli/<tape>.txt`, `after/cli/<tape>.txt` | the screen text VHS wrote, which the expectations are judged on |
 | `manifest.json` | the commit pair, the tool versions, a hash of every file and the seconds per phase |

@@ -34,3 +34,4 @@ nav:
       - "0008 A guard refuses real data": adrs/0008-a-guard-refuses-real-data.md
       - "0009 Tapes are rewritten and judged by changeproof": adrs/0009-tapes-are-rewritten-and-judged-by-changeproof.md
       - "0010 changeproof lives on GitHub, under MIT": adrs/0010-github-is-the-home.md
+      - "0011 The film reads at a glance": adrs/0011-the-film-reads-at-a-glance.md
