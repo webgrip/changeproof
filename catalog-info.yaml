@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: changeproof
+  namespace: webgrip
+  title: changeproof
+  description: Evidence for a merge request that a reviewer can watch, made from its own tests
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+  tags:
+    - rust
+    - testing
+    - video
+    - code-review
+spec:
+  type: tool
+  lifecycle: experimental
+  owner: group:webgrip/infrastructure

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>webgrip/renovate-config#v1.21.0",
+    "local>webgrip/renovate-config:automerge-non-major#v1.21.0",
+    "local>webgrip/renovate-config:apm#v1.22.0"
+  ],
+  "rangeStrategy": "bump"
+}

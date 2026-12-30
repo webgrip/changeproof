@@ -1,0 +1,27 @@
+site_name: changeproof
+site_description: Evidence for a merge request that a reviewer can watch, made from its own tests
+docs_dir: docs
+strict: true
+plugins:
+  - techdocs-core
+nav:
+  - Overview: index.md
+  - Plan: plan.md
+  - Concepts:
+      - Architecture: concepts/architecture.md
+  - Reference:
+      - changeproof.toml: reference/proof-config.md
+  - How-to:
+      - Contribute: how-to/contribute.md
+  - Research:
+      - "Prior art (2026-12-30)": research/2026-12-30-mr-video-proof-landscape.md
+  - Decisions:
+      - Index: adrs/README.md
+      - "0001 The merge request's own tests are the script": adrs/0001-the-merge-requests-own-tests-are-the-script.md
+      - "0002 Every surface reports into one evidence file": adrs/0002-every-surface-reports-into-one-evidence-file.md
+      - "0003 Before and after run the same proof": adrs/0003-before-and-after-run-the-same-proof.md
+      - "0004 Deterministic by construction": adrs/0004-deterministic-by-construction.md
+      - "0005 A Rust core; each surface's own tool": adrs/0005-rust-core-tools-per-surface.md
+      - "0006 Compose with ffmpeg": adrs/0006-compose-with-ffmpeg.md
+      - "0007 One comment, Forgejo first": adrs/0007-one-comment-forgejo-first.md
+      - "0008 A guard refuses real data": adrs/0008-a-guard-refuses-real-data.md

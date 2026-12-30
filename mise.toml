@@ -1,0 +1,48 @@
+min_version = "2026.9.17"
+
+[tools]
+"cargo:cargo-deny" = "0.20.2"
+uv = "0.12.24"
+
+[settings]
+lockfile = true
+
+[tasks.setup]
+run = "cargo fetch"
+description = "Fetch crates"
+
+[tasks.fmt]
+run = "cargo fmt --all --check"
+description = "Check formatting"
+
+[tasks.lint]
+run = "cargo clippy --workspace --all-targets -- -D warnings"
+description = "Clippy on the workspace, warnings denied"
+
+[tasks.test]
+run = "cargo test --workspace"
+description = "Unit, golden and gate tests"
+
+[tasks.deny]
+run = "cargo deny check"
+description = "Licences, advisories, bans and sources"
+
+[tasks.verify]
+depends = ["fmt", "lint", "test", "deny"]
+description = "Every gate CI runs"
+
+[tasks.docs-check]
+run = "uvx --with mkdocs-techdocs-core==1.6.1 mkdocs build --strict --site-dir site"
+description = "Build the docs strictly, as TechDocs does"
+
+[tasks.agents-setup]
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.16.0#subdirectory=cli' agentstd setup"
+description = "Everything a developer needs once: tools, the agent files, and a diagnosis of this machine"
+
+[tasks.agents-install]
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.16.0#subdirectory=cli' agentstd install"
+description = "Install the pinned agent packages and compile .apm into .claude/rules and AGENTS.md"
+
+[tasks.agents-check]
+run = "uvx --from 'git+https://forgejo.webgrip.dev/webgrip/agent-instructions.git@v0.16.0#subdirectory=cli' agentstd check"
+description = "Fail when an agent file breaks the standard"

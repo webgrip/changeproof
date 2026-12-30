@@ -1,0 +1,9 @@
+name: changeproof
+version: 0.0.0
+targets: [claude, opencode, codex]
+includes: auto
+dependencies:
+  apm:
+    - git: https://forgejo.webgrip.dev/webgrip/agent-instructions.git
+      path: collections/core
+      ref: v0.16.0

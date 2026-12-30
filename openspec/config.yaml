@@ -1,0 +1,18 @@
+schema: spec-driven
+context: |
+  changeproof turns a merge request into evidence a reviewer can watch. Rust workspace: a pure core
+  (evidence model, verdicts, criterion matching, report, guard rules, composition plan) and a CLI that
+  prepares base and head worktrees, runs one adapter per surface (Playwright, VHS, Hurl, JUnit, odiff),
+  composes the video with ffmpeg and publishes one comment to Forgejo, GitLab or GitHub. No language model
+  runs. Decisions are MADR 4.0 records in docs/adrs.
+rules:
+  proposal:
+    - Include a Non-goals section.
+    - Name the surface and the crate each change touches.
+  specs:
+    - Use RFC 2119 keywords.
+    - Every scenario names the observable output (a file in the package, a verdict, a comment, an exit code).
+  design:
+    - Logic that decides belongs in changeproof-core and is tested without external tools.
+  tasks:
+    - End with mise run verify, and a fixture run for any change to an adapter or the composition.
