@@ -4,7 +4,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use changeproof_core::config::Config;
 use changeproof_core::evidence::{Outcome, Proof, Side, Step, Surface};
-use changeproof_core::{junit, tape};
+use changeproof_core::{glob, junit, tape};
 
 use crate::run::{Worktree, shell};
 
@@ -16,11 +16,19 @@ fn side_name(side: Side) -> &'static str {
 }
 
 /// Runs the project's test command on one side and turns every test case into a proof.
-pub fn unit(config: &Config, tree: &Worktree, head: &Worktree) -> Result<Vec<Proof>> {
+pub fn unit(config: &Config, tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<Vec<Proof>> {
     let Some(unit) = &config.unit else { return Ok(Vec::new()) };
     if tree.side == Side::Before {
-        for path in &unit.from_head {
-            copy(&head.path.join(path), &tree.path.join(path)).with_context(|| format!("cannot take {path} from the head commit"))?;
+        for entry in &unit.from_head {
+            if glob::is_pattern(entry) {
+                for path in changed.iter().filter(|p| glob::matches(entry, p) && head.path.join(p).is_file()) {
+                    copy(&head.path.join(path), &tree.path.join(path))
+                        .with_context(|| format!("cannot take {path} from the head commit"))?;
+                }
+            } else {
+                copy(&head.path.join(entry), &tree.path.join(entry))
+                    .with_context(|| format!("cannot take {entry} from the head commit"))?;
+            }
         }
     }
     let (_, output) = shell(&tree.path, &unit.command)?;
@@ -35,7 +43,7 @@ pub fn unit(config: &Config, tree: &Worktree, head: &Worktree) -> Result<Vec<Pro
     Ok(cases
         .into_iter()
         .map(|c| Proof {
-            criterion: unit.criteria.get(&c.id).cloned().unwrap_or_else(|| junit::criterion_from_name(&c.name)),
+            criterion: junit::criterion_for(&c, &unit.criteria),
             id: format!("unit:{}", c.id),
             surface: Surface::Unit,
             side: tree.side,
@@ -111,7 +119,7 @@ pub fn cli(config: &Config, tree: &Worktree, head: &Worktree, out: &Path) -> Res
             let missing: Vec<&str> = result.steps.iter().filter(|s| s.outcome == Outcome::Failed).map(|s| s.text.as_str()).collect();
             result.detail = Some(format!("the terminal never {}", missing.join(", ")));
         }
-        let last = tape::last_frame(&text);
+        let last = tape::masked(&tape::last_frame(&text), &cli.mask).map_err(anyhow::Error::msg)?;
         result.observed = Some(tape::fingerprint(&last));
         result.media = Some(format!("{side}/cli/{stem}.mp4"));
         proofs.push(result);

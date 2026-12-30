@@ -61,7 +61,7 @@ pub fn video(evidence: &Evidence, out: &Path) -> Result<()> {
 }
 
 /// Writes `manifest.json`: the commit pair, the tools that made the package, and a hash of every file.
-pub fn manifest(evidence: &Evidence, out: &Path) -> Result<()> {
+pub fn manifest(evidence: &Evidence, out: &Path, laps: &[(String, f64)]) -> Result<()> {
     let mut hashes = BTreeMap::new();
     for file in files(out)? {
         let name = file.strip_prefix(out).unwrap_or(&file).display().to_string();
@@ -81,6 +81,7 @@ pub fn manifest(evidence: &Evidence, out: &Path) -> Result<()> {
         "changeproof": env!("CARGO_PKG_VERSION"),
         "tools": { "vhs": version("vhs", "--version"), "ffmpeg": version("ffmpeg", "-version") },
         "files": hashes,
+        "seconds": laps.iter().map(|(phase, s)| (phase.clone(), (s * 100.0).round() / 100.0)).collect::<BTreeMap<_, _>>(),
     });
     std::fs::write(out.join("manifest.json"), serde_json::to_string_pretty(&manifest)? + "\n")?;
     Ok(())

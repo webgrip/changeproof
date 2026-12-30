@@ -52,6 +52,9 @@ enum Command {
         /// The merge request's description, for its acceptance criteria.
         #[arg(long)]
         description: Option<PathBuf>,
+        /// A changeproof.toml to use instead of the one in the head commit, to try a merge request as it is.
+        #[arg(long)]
+        config: Option<PathBuf>,
         /// Exit 3 when a criterion in the description has no proof.
         #[arg(long)]
         require_all: bool,
@@ -79,8 +82,8 @@ fn main() -> Result<ExitCode> {
             let fails = report.broken > 0 || (require_all && report.without_proof > 0);
             Ok(if fails { ExitCode::FAILURE } else { ExitCode::SUCCESS })
         }
-        Command::Run { base, head, repo, out, description, require_all } => {
-            let (out, ending) = run::run(&run::Request { repo, base, head, out, description, require_all })?;
+        Command::Run { base, head, repo, out, description, config, require_all } => {
+            let (out, ending) = run::run(&run::Request { repo, base, head, out, description, config, require_all })?;
             println!("{}", out.display());
             Ok(ExitCode::from(match ending {
                 run::Ending::Proven => 0,

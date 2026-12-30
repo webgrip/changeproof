@@ -4,8 +4,10 @@
 pub mod config;
 pub mod criteria;
 pub mod evidence;
+pub mod glob;
 pub mod guard;
 pub mod junit;
+pub mod ploeg;
 pub mod report;
 pub mod tape;
 pub mod verdict;

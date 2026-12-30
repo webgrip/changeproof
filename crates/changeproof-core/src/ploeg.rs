@@ -1,0 +1,81 @@
+use serde_json::{Value, json};
+
+use crate::criteria;
+use crate::evidence::Evidence;
+use crate::verdict::{Judged, Verdict, judge};
+
+/// The report Ploeg reads at `change-proof/report.json` (its contract `change-proof.v1`): one result per
+/// row of the merge request's "Done when" table. `film` is the package's video, when there is one.
+#[must_use]
+pub fn report(evidence: &Evidence, description: &str, film: Option<&str>) -> Value {
+    let judged = judge(evidence);
+    let mut rows = criteria::from_description(description);
+    if rows.is_empty() {
+        for j in &judged {
+            if !rows.iter().any(|r| criteria::same(r, j.criterion)) {
+                rows.push(j.criterion.to_owned());
+            }
+        }
+    }
+    let results: Vec<Value> = rows.iter().map(|row| result(row, &judged)).collect();
+    let mut out = json!({ "version": 1, "criteria": results });
+    if let Some(film) = film {
+        out["film"] = json!(film);
+    }
+    out
+}
+
+fn result(row: &str, judged: &[Judged<'_>]) -> Value {
+    let proofs: Vec<&Judged> = judged.iter().filter(|j| criteria::same(j.criterion, row)).collect();
+    if let Some(broken) = proofs.iter().find(|j| j.verdict == Verdict::Broken) {
+        let detail = broken.after.and_then(|a| a.detail.as_deref()).unwrap_or("it fails on the merge request's commit");
+        return json!({ "doneWhen": row, "result": "not_shown", "note": clip(&format!("{}: {detail}", broken.id)) });
+    }
+    let shown: Vec<&&Judged> = proofs.iter().filter(|j| matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof)).collect();
+    if !shown.is_empty() {
+        let names: Vec<&str> = shown.iter().map(|j| j.id).collect();
+        return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("failed before, passes now: {}", names.join(", "))) });
+    }
+    if let Some(holds) = proofs.iter().find(|j| j.verdict == Verdict::StillHolds) {
+        return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("passes now, and passed before: {}", holds.id)) });
+    }
+    json!({ "doneWhen": row, "result": "not_tried", "note": "No proof names this criterion." })
+}
+
+fn clip(text: &str) -> String {
+    text.chars().take(600).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EVIDENCE: &str = r#"{"version":1,"base":"a","head":"b","proofs":[
+      {"id":"unit:t::shown","surface":"unit","criterion":"A [linked](https://x.example) row works","side":"before","outcome":"failed"},
+      {"id":"unit:t::shown","surface":"unit","criterion":"A [linked](https://x.example) row works","side":"after","outcome":"passed"},
+      {"id":"unit:t::broken","surface":"unit","criterion":"It never breaks","side":"after","outcome":"failed","detail":"expected 1"}]}"#;
+
+    #[test]
+    fn every_row_gets_a_result_ploeg_can_read() {
+        let description =
+            "| Done when | Proof |\n| --- | --- |\n| A linked row works | x |\n| It never breaks | y |\n| Docs explain it | z |\n";
+        let report = report(&Evidence::parse(EVIDENCE).unwrap(), description, Some("proof.mp4"));
+        assert_eq!(report["version"], 1);
+        assert_eq!(report["film"], "proof.mp4");
+        let results: Vec<(&str, &str)> = report["criteria"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| (c["doneWhen"].as_str().unwrap(), c["result"].as_str().unwrap()))
+            .collect();
+        assert_eq!(results, [("A linked row works", "shown"), ("It never breaks", "not_shown"), ("Docs explain it", "not_tried")]);
+        assert_eq!(report["criteria"][1]["note"], "unit:t::broken: expected 1");
+    }
+
+    #[test]
+    fn without_a_description_the_proofs_name_the_rows() {
+        let report = report(&Evidence::parse(EVIDENCE).unwrap(), "", None);
+        assert_eq!(report["criteria"].as_array().unwrap().len(), 2);
+        assert!(report.get("film").is_none());
+    }
+}

@@ -3,8 +3,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use changeproof_core::config::Config;
-use changeproof_core::evidence::{EVIDENCE_VERSION, Evidence, Proof, Side};
-use changeproof_core::{guard, report};
+use changeproof_core::evidence::{Evidence, Proof, Side};
+use changeproof_core::{guard, ploeg, report};
 
 use crate::{compose, surfaces};
 
@@ -16,6 +16,7 @@ pub struct Request {
     pub head: String,
     pub out: Option<PathBuf>,
     pub description: Option<PathBuf>,
+    pub config: Option<PathBuf>,
     pub require_all: bool,
 }
 
@@ -42,7 +43,33 @@ impl Drop for Worktree {
     }
 }
 
+/// Wall-clock time per phase, for the benchmark in the manifest; never part of the evidence.
+#[derive(Debug)]
+struct Clock {
+    start: std::time::Instant,
+    last: std::time::Instant,
+    laps: Vec<(String, f64)>,
+}
+
+impl Clock {
+    fn new() -> Self {
+        let now = std::time::Instant::now();
+        Self { start: now, last: now, laps: Vec::new() }
+    }
+
+    fn lap(&mut self, phase: &str) {
+        let now = std::time::Instant::now();
+        self.laps.push((phase.to_owned(), (now - self.last).as_secs_f64()));
+        self.last = now;
+    }
+
+    fn total(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
+    }
+}
+
 pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
+    let mut clock = Clock::new();
     let repo = request.repo.canonicalize().with_context(|| format!("cannot open {}", request.repo.display()))?;
     let base = git(&repo, &["rev-parse", "--verify", &format!("{}^{{commit}}", request.base)])?;
     let head = git(&repo, &["rev-parse", "--verify", &format!("{}^{{commit}}", request.head)])?;
@@ -58,15 +85,24 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
 
     let after = worktree(&repo, &out, &head, Side::After)?;
     let before = worktree(&repo, &out, &base, Side::Before)?;
-    let config_text = std::fs::read_to_string(after.path.join("changeproof.toml")).context("the head commit has no changeproof.toml")?;
+    let config_text = match &request.config {
+        Some(path) => std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?,
+        None => std::fs::read_to_string(after.path.join("changeproof.toml"))
+            .context("the head commit has no changeproof.toml; pass --config")?,
+    };
     let config = Config::parse(&config_text).map_err(anyhow::Error::msg)?;
+    let changed: Vec<String> = git(&repo, &["diff", "--name-only", &base, &head])?.lines().map(str::to_owned).collect();
+    clock.lap("checkout");
 
     let mut proofs: Vec<Proof> = Vec::new();
     for tree in [&before, &after] {
-        proofs.extend(surfaces::unit(&config, tree, &after)?);
+        let side = if tree.side == Side::Before { "before" } else { "after" };
+        proofs.extend(surfaces::unit(&config, tree, &after, &changed)?);
+        clock.lap(&format!("unit {side}"));
         proofs.extend(surfaces::cli(&config, tree, &after, &out)?);
+        clock.lap(&format!("cli {side}"));
     }
-    let evidence = Evidence { version: EVIDENCE_VERSION, base, head, proofs };
+    let evidence = Evidence::new(base, head, proofs);
     std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
 
     let description = match &request.description {
@@ -76,6 +112,10 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
     let rendered = report::render(&evidence, &description);
     std::fs::write(out.join("report.md"), &rendered.markdown)?;
     compose::video(&evidence, &out)?;
+    let film = out.join("proof.mp4").exists().then_some("proof.mp4");
+    let for_ploeg = ploeg::report(&evidence, &description, film);
+    std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&for_ploeg)? + "\n")?;
+    clock.lap("compose");
 
     drop(before);
     drop(after);
@@ -85,7 +125,12 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
     for f in &findings {
         eprintln!("refused: {} in {}", f.what, f.source);
     }
-    compose::manifest(&evidence, &out)?;
+    clock.lap("guard");
+    compose::manifest(&evidence, &out, &clock.laps)?;
+    for (phase, seconds) in &clock.laps {
+        eprintln!("{phase:>12}  {seconds:>7.2}s");
+    }
+    eprintln!("{:>12}  {:>7.2}s", "total", clock.total());
 
     let ending = if !findings.is_empty() {
         Ending::Refused
