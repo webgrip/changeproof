@@ -31,15 +31,20 @@ fn result(row: &str, judged: &[Judged<'_>]) -> Value {
         let detail = broken.after.and_then(|a| a.detail.as_deref()).unwrap_or("it fails on the merge request's commit");
         return json!({ "doneWhen": row, "result": "not_shown", "note": clip(&format!("{}: {detail}", label(broken))) });
     }
-    let names = |verdict: Verdict| proofs.iter().filter(|j| j.verdict == verdict).map(|j| label(j)).collect::<Vec<_>>();
-    let (changed, new) = (names(Verdict::Shown), names(Verdict::ShownByNewProof));
-    if !changed.is_empty() || !new.is_empty() {
+    let names = |verdict: Verdict, screen: bool| {
+        proofs.iter().filter(|j| j.verdict == verdict && (j.surface == Surface::Visual) == screen).map(|j| label(j)).collect::<Vec<_>>()
+    };
+    let (fixed, new, screens) = (names(Verdict::Shown, false), names(Verdict::ShownByNewProof, false), names(Verdict::Shown, true));
+    if !fixed.is_empty() || !new.is_empty() || !screens.is_empty() {
         let mut parts = Vec::new();
-        if !changed.is_empty() {
-            parts.push(format!("failed before, passes now: {}", changed.join(", ")));
+        if !fixed.is_empty() {
+            parts.push(format!("failed before, passes now: {}", fixed.join(", ")));
         }
         if !new.is_empty() {
             parts.push(format!("new, passes now: {}", new.join(", ")));
+        }
+        if !screens.is_empty() {
+            parts.push(format!("changed: {}", screens.join(", ")));
         }
         return json!({ "doneWhen": row, "result": "shown", "note": clip(&parts.join("; ")) });
     }
@@ -62,9 +67,18 @@ fn says_something(j: &Judged<'_>) -> bool {
 /// How a person names a proof: the terminal recording by its tape, a test by its name.
 fn label(j: &Judged<'_>) -> String {
     let id = j.id.split_once(':').map_or(j.id, |(_, rest)| rest);
+    let file = id.split(" › ").next().unwrap_or(id);
+    let name = file.rsplit('/').next().unwrap_or(file);
     match j.surface {
-        Surface::Cli => format!("terminal {}", id.rsplit('/').next().unwrap_or(id)),
+        Surface::Cli => format!("terminal {name}"),
         Surface::Unit => format!("test {}", id.rsplit("::").next().unwrap_or(id)),
+        Surface::Web => format!("browser {name}"),
+        Surface::Behaviour => format!("scenario {name}"),
+        Surface::Api => format!("API {name}"),
+        Surface::Visual => match j.after.and_then(|a| a.detail.as_deref()) {
+            Some(detail) => format!("screen of {name} ({detail})"),
+            None => format!("screen of {name}"),
+        },
         _ => id.to_owned(),
     }
 }

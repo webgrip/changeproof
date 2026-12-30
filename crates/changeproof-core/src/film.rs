@@ -1,11 +1,12 @@
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::evidence::{Evidence, Surface};
+use crate::evidence::{Evidence, Outcome, Proof, Surface};
 use crate::ploeg;
-use crate::verdict::{Verdict, judge};
+use crate::verdict::{Judged, Verdict, judge};
 
 pub const WIDTH: u32 = 1280;
 pub const HEIGHT: u32 = 720;
@@ -33,9 +34,20 @@ pub struct Excerpt {
 pub enum Segment {
     /// A still card: a page drawn from `html`, shown for `seconds`.
     Card { html: String, seconds: f64 },
-    /// A recording under a coloured bar; the bar is a page drawn from `bar_html`.
-    Clip { media: String, bar_html: String, passed: bool },
+    /// A recording under a coloured bar; the bar is a page drawn from `bar_html`. Each caption is a page
+    /// drawn along the bottom from its start until the next one starts.
+    Clip { media: String, bar_html: String, passed: bool, captions: Vec<Caption> },
 }
+
+/// What a recording is doing at a moment: one step, green when it passed and red when it failed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Caption {
+    pub start: f64,
+    pub html: String,
+}
+
+/// Height of the caption under a recording.
+pub const CAPTION: u32 = 76;
 
 /// The whole film: its segments, and where in it each criterion is first shown.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,23 +60,53 @@ pub struct Plan {
 /// with a red or green bar, the code that changed, and the summary. The criteria rows are the ones the
 /// report gives Ploeg, so the film and the report never disagree.
 #[must_use]
-pub fn plan(evidence: &Evidence, description: &str, about: &About, code: &[Excerpt]) -> Plan {
+pub fn plan(evidence: &Evidence, description: &str, about: &About, code: &[Excerpt], texts: &BTreeMap<String, String>) -> Plan {
     let rows = rows(&ploeg::report(evidence, description, None));
     let mut segments = vec![card(
         &title_html(about, &rows),
         &format!("{} {} {}", about.title, about.why, rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join(" ")),
     )];
     let mut criterion_starts = Vec::new();
-    for j in judge(evidence) {
-        if j.surface != Surface::Cli || !matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof) {
-            continue;
+    let judged = judge(evidence);
+    let mut shown: Vec<&Judged> = judged.iter().filter(|j| matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof)).collect();
+    let place = |j: &Judged| rows.iter().position(|r| crate::criteria::same(&r.text, j.criterion)).unwrap_or(usize::MAX);
+    shown.sort_by_key(|j| (place(j), order(j.surface)));
+    for j in shown {
+        let first = segments.len();
+        match j.surface {
+            Surface::Cli | Surface::Web | Surface::Behaviour => {
+                let Some(after) = j.after.filter(|a| a.media.is_some()) else { continue };
+                if let Some(b) = j.before.filter(|b| b.media.is_some()) {
+                    segments.push(clip(b, false, j.criterion));
+                }
+                segments.push(clip(after, true, j.criterion));
+            }
+            Surface::Api => {
+                let text = |p: Option<&Proof>| p.and_then(|p| p.media.as_ref()).and_then(|m| texts.get(m)).cloned();
+                let Some(after) = text(j.after) else { continue };
+                let html = api_html(j.criterion, text(j.before).as_deref(), j.before.and_then(|b| b.detail.as_deref()), &after);
+                segments.push(card(&html, &format!("{} {after}", j.criterion)));
+            }
+            Surface::Visual => {
+                let (Some(b), Some(a)) = (j.before.and_then(|p| p.media.as_deref()), j.after.and_then(|p| p.media.as_deref())) else {
+                    continue;
+                };
+                let detail = j.after.and_then(|p| p.detail.as_deref()).unwrap_or("the screen changed");
+                let _ = b;
+                let html = screens_html(
+                    j.criterion,
+                    &a.replace(".png", "-zoom-before.png"),
+                    &a.replace(".png", "-zoom-after.png"),
+                    &a.replace(".png", "-changed.png"),
+                    detail,
+                );
+                segments.push(Segment::Card { html, seconds: 6.0 });
+            }
+            _ => continue,
         }
-        let Some(after) = j.after.and_then(|p| p.media.clone()) else { continue };
-        criterion_starts.push((j.criterion.to_owned(), segments.len()));
-        if let Some(before) = j.before.and_then(|p| p.media.clone()) {
-            segments.push(Segment::Clip { media: before, bar_html: bar_html(false, "Before the change", j.criterion), passed: false });
+        if segments.len() > first && !criterion_starts.iter().any(|(c, _): &(String, usize)| crate::criteria::same(c, j.criterion)) {
+            criterion_starts.push((j.criterion.to_owned(), first));
         }
-        segments.push(Segment::Clip { media: after, bar_html: bar_html(true, "After the change", j.criterion), passed: true });
     }
     for excerpt in code.iter().take(2) {
         segments.push(card(&code_html(excerpt), &excerpt.lines.join(" ")));
@@ -125,6 +167,19 @@ pre{font:19px/1.5 "JetBrains Mono","DejaVu Sans Mono",monospace;background:#161a
 .add{color:#86efac;background:#0f2a19;display:block}.del{color:#fca5a5;background:#2c1214;display:block}.ctx{color:#9aa0a6;display:block}
 .file{font:18px "JetBrains Mono","DejaVu Sans Mono",monospace;color:#9aa0a6;margin-bottom:14px}
 .foot{font-size:19px;color:#9aa0a6;margin-top:22px}
+.caption{height:76px;display:flex;align-items:center;gap:16px;padding:0 40px;font-size:22px;font-weight:600;line-height:1.2}
+.caption.pass{background:#0f2a19;color:#dcfce7;border-top:4px solid #16a34a}.caption.fail{background:#2c1214;color:#fee2e2;border-top:4px solid #dc2626}
+.caption .mark{font-size:28px}.caption.pass .mark{color:#4ade80}.caption.fail .mark{color:#f87171}
+.caption .words{min-width:0}.caption .why{font-size:16px;font-weight:400;color:#fca5a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+h1.small{font-size:32px;margin-bottom:22px}
+.columns{display:flex;gap:28px}.side{flex:1;min-width:0;border-radius:14px;overflow:hidden;background:#161a20}
+.side .head{padding:12px 20px;font-size:20px;font-weight:700}.side.fail .head{background:#7f1d1d;color:#fee2e2}.side.pass .head{background:#14532d;color:#dcfce7}
+.side pre{background:none;border-radius:0;font-size:18px}.side .note{padding:0 20px 16px;font-size:17px;color:#fca5a5}
+.shots{padding:0 40px}.row2{display:flex;gap:22px}figure{margin:0;flex:1;min-width:0}
+.under{display:flex;align-items:flex-end;gap:22px;margin-top:16px}.under .foot{margin:0 0 6px}figure.small{flex:0 0 240px}figure.small figcaption{font-size:16px}
+figure img{width:100%;border-radius:8px;display:block;border:4px solid #2a2d33}
+figure.fail img{border-color:#dc2626}figure.pass img{border-color:#16a34a}figure.changed img{border-color:#f59e0b}
+figcaption{font-size:20px;font-weight:700;margin-bottom:8px}figure.fail figcaption{color:#f87171}figure.pass figcaption{color:#4ade80}figure.changed figcaption{color:#fbbf24}
 </style>"#;
 
 fn page(body: &str) -> String {
@@ -165,6 +220,71 @@ fn title_html(about: &About, rows: &[Row]) -> String {
     }
     body.push_str("</div>");
     page(&body)
+}
+
+fn order(surface: Surface) -> u8 {
+    match surface {
+        Surface::Web | Surface::Behaviour => 0,
+        Surface::Cli => 1,
+        Surface::Api => 2,
+        Surface::Visual => 3,
+        _ => 4,
+    }
+}
+
+/// A recording of one side with its bar and a caption per step.
+fn clip(proof: &Proof, passed: bool, criterion: &str) -> Segment {
+    let tag = if passed { "After the change" } else { "Before the change" };
+    let captions = proof
+        .steps
+        .iter()
+        .map(|step| {
+            let failed = step.outcome == Outcome::Failed;
+            let why = if failed { proof.detail.as_deref() } else { None };
+            Caption { start: step.start, html: caption_html(&step.text, failed, why) }
+        })
+        .collect();
+    Segment::Clip { media: proof.media.clone().unwrap_or_default(), bar_html: bar_html(passed, tag, criterion), passed, captions }
+}
+
+fn caption_html(text: &str, failed: bool, why: Option<&str>) -> String {
+    let (class, mark) = if failed { ("fail", "✗") } else { ("pass", "✓") };
+    let why = why.map(|w| format!("<div class=\"why\">{}</div>", esc(w))).unwrap_or_default();
+    page(&format!(
+        "<div class=\"caption {class}\"><span class=\"mark\">{mark}</span><div class=\"words\"><div class=\"step\">{}</div>{why}</div></div>",
+        esc(text)
+    ))
+}
+
+fn api_html(criterion: &str, before: Option<&str>, why: Option<&str>, after: &str) -> String {
+    let side = |class: &str, tag: &str, text: &str, note: Option<&str>| {
+        let note = note.map(|n| format!("<div class=\"note\">{}</div>", esc(n))).unwrap_or_default();
+        format!("<div class=\"side {class}\"><div class=\"head\">{tag}</div><pre>{}</pre>{note}</div>", esc(text))
+    };
+    let mut columns = String::new();
+    if let Some(b) = before {
+        columns.push_str(&side("fail", "✗ Before the change", b, why));
+    }
+    columns.push_str(&side("pass", "✓ After the change", after, None));
+    page(&format!(
+        "<div class=\"page\"><div class=\"kicker\">The API answers</div><h1 class=\"small\">{}</h1><div class=\"columns\">{columns}</div></div>",
+        esc(criterion)
+    ))
+}
+
+fn screens_html(criterion: &str, before: &str, after: &str, changed: &str, detail: &str) -> String {
+    let shot = |class: &str, tag: &str, src: &str| {
+        format!("<figure class=\"{class}\"><figcaption>{tag}</figcaption><img src=\"{}\"></figure>", esc(src))
+    };
+    page(&format!(
+        "<div class=\"page shots\"><div class=\"kicker\">What changed on the screen</div><h1 class=\"small\">{}</h1>\
+         <div class=\"row2\">{}{}</div><div class=\"under\">{}<div class=\"foot\">Where it changed, in red: {}.</div></div></div>",
+        esc(criterion),
+        shot("fail", "✗ Before", before),
+        shot("pass", "✓ After", after),
+        shot("changed small", "Changed", changed),
+        esc(detail)
+    ))
 }
 
 fn bar_html(passed: bool, tag: &str, criterion: &str) -> String {
@@ -300,7 +420,8 @@ mod tests {
         let about = About { title: "Totals skip no price".into(), why: "The last price was left out.".into() };
         let code =
             vec![Excerpt { file: "total.py".into(), lines: vec!["-    return sum(prices[:-1])".into(), "+    return sum(prices)".into()] }];
-        let plan = plan(&evidence(), "## Done when\n- Totals include every price\n- Totals print two decimals\n", &about, &code);
+        let plan =
+            plan(&evidence(), "## Done when\n- Totals include every price\n- Totals print two decimals\n", &about, &code, &BTreeMap::new());
         let kinds: Vec<&str> = plan
             .segments
             .iter()
@@ -327,7 +448,7 @@ mod tests {
     #[test]
     fn text_is_escaped_and_cards_stay_long_enough_to_read() {
         let about = About { title: "Use <b> & \"quotes\"".into(), why: String::new() };
-        let plan = plan(&evidence(), "", &about, &[]);
+        let plan = plan(&evidence(), "", &about, &[], &BTreeMap::new());
         let Segment::Card { html, seconds } = &plan.segments[0] else { panic!() };
         assert!(html.contains("Use &lt;b&gt; &amp; &quot;quotes&quot;"));
         assert!((3.0..=9.0).contains(seconds));

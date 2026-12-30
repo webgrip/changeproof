@@ -1,0 +1,194 @@
+use image::{Rgb, RgbImage};
+
+/// How far two screens of the same page differ, with a picture that marks where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Difference {
+    /// Changed pixels as a share of the screen, from 0 to 1.
+    pub changed: f64,
+    /// Boxes around each changed area, as `(x, y, width, height)`.
+    pub areas: Vec<(u32, u32, u32, u32)>,
+    /// The after screen dimmed, the changed pixels red and each area framed.
+    pub picture: RgbImage,
+}
+
+const CELL: u32 = 16;
+const THRESHOLD: u32 = 48;
+const RED: Rgb<u8> = Rgb([239, 68, 68]);
+
+/// Compares two screens pixel by pixel. A pixel counts as changed when its colour moved more than a little,
+/// so anti-aliasing noise does not. Changed pixels are gathered in cells, and neighbouring cells form one
+/// area, which is what a person looks at.
+#[must_use]
+pub fn compare(before: &RgbImage, after: &RgbImage) -> Difference {
+    let (w, h) = after.dimensions();
+    let mut picture = RgbImage::new(w, h);
+    let (cols, rows) = (w.div_ceil(CELL), h.div_ceil(CELL));
+    let mut cells = vec![false; (cols * rows) as usize];
+    let mut changed = 0_u64;
+    for (x, y, pixel) in after.enumerate_pixels() {
+        let differs = before.get_pixel_checked(x, y).is_none_or(|old| distance(*old, *pixel) > THRESHOLD);
+        if differs {
+            changed += 1;
+            cells[((y / CELL) * cols + x / CELL) as usize] = true;
+            picture.put_pixel(x, y, RED);
+        } else {
+            let Rgb([red, green, blue]) = *pixel;
+            let grey = (u16::from(red) * 3 + u16::from(green) * 6 + u16::from(blue)) / 10;
+            let dim = u8::try_from(40 + grey / 3).unwrap_or(u8::MAX);
+            picture.put_pixel(x, y, Rgb([dim, dim, dim]));
+        }
+    }
+    let areas = areas(&cells, cols, rows, w, h);
+    for area in &areas {
+        frame(&mut picture, *area);
+    }
+    let total = f64::from(w) * f64::from(h);
+    #[allow(clippy::cast_precision_loss)]
+    let share = if total > 0.0 { changed as f64 / total } else { 0.0 };
+    Difference { changed: share, areas, picture }
+}
+
+fn distance(a: Rgb<u8>, b: Rgb<u8>) -> u32 {
+    a.0.iter().zip(b.0.iter()).map(|(x, y)| u32::from(x.abs_diff(*y))).sum()
+}
+
+fn areas(cells: &[bool], cols: u32, rows: u32, w: u32, h: u32) -> Vec<(u32, u32, u32, u32)> {
+    let mut seen = vec![false; cells.len()];
+    let mut found = Vec::new();
+    for start in 0..cells.len() {
+        if !cells[start] || seen[start] {
+            continue;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+        let mut stack = vec![start];
+        seen[start] = true;
+        while let Some(i) = stack.pop() {
+            let (cx, cy) = (u32::try_from(i).unwrap_or(0) % cols, u32::try_from(i).unwrap_or(0) / cols);
+            (x0, y0, x1, y1) = (x0.min(cx), y0.min(cy), x1.max(cx), y1.max(cy));
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                let (nx, ny) = (i64::from(cx) + dx, i64::from(cy) + dy);
+                if nx < 0 || ny < 0 || nx >= i64::from(cols) || ny >= i64::from(rows) {
+                    continue;
+                }
+                let n = usize::try_from(ny * i64::from(cols) + nx).unwrap_or(0);
+                if cells[n] && !seen[n] {
+                    seen[n] = true;
+                    stack.push(n);
+                }
+            }
+        }
+        let pad = 6;
+        let x = (x0 * CELL).saturating_sub(pad);
+        let y = (y0 * CELL).saturating_sub(pad);
+        let right = ((x1 + 1) * CELL + pad).min(w);
+        let bottom = ((y1 + 1) * CELL + pad).min(h);
+        found.push((x, y, right - x, bottom - y));
+    }
+    found.sort_unstable();
+    found
+}
+
+fn frame(picture: &mut RgbImage, (x, y, w, h): (u32, u32, u32, u32)) {
+    let (pw, ph) = picture.dimensions();
+    for t in 0..3 {
+        for i in x..(x + w).min(pw) {
+            for j in [y + t, (y + h).saturating_sub(1 + t)] {
+                if j < ph {
+                    picture.put_pixel(i, j, RED);
+                }
+            }
+        }
+        for j in y..(y + h).min(ph) {
+            for i in [x + t, (x + w).saturating_sub(1 + t)] {
+                if i < pw {
+                    picture.put_pixel(i, j, RED);
+                }
+            }
+        }
+    }
+}
+
+/// The part of the screen around every changed area, wide enough to see what is around it and shaped like
+/// a 16:9 screen, so before and after can be shown large next to each other.
+#[must_use]
+pub fn focus(areas: &[(u32, u32, u32, u32)], w: u32, h: u32) -> (u32, u32, u32, u32) {
+    if areas.is_empty() {
+        return (0, 0, w, h);
+    }
+    let x0 = areas.iter().map(|a| a.0).min().unwrap_or(0);
+    let y0 = areas.iter().map(|a| a.1).min().unwrap_or(0);
+    let x1 = areas.iter().map(|a| a.0 + a.2).max().unwrap_or(w);
+    let y1 = areas.iter().map(|a| a.1 + a.3).max().unwrap_or(h);
+    let mut fw = (x1 - x0 + 160).max(w / 3).min(w);
+    let mut fh = (y1 - y0 + 120).max(h / 3).min(h);
+    if fw * 9 > fh * 16 {
+        fh = (fw * 9 / 16).min(h);
+    } else {
+        fw = (fh * 16 / 9).min(w);
+    }
+    let cx = u32::midpoint(x0, x1);
+    let cy = u32::midpoint(y0, y1);
+    let x = cx.saturating_sub(fw / 2).min(w - fw);
+    let y = cy.saturating_sub(fh / 2).min(h - fh);
+    (x, y, fw, fh)
+}
+
+/// The share of changed pixels in words.
+#[must_use]
+pub fn describe(changed: f64) -> String {
+    if changed == 0.0 {
+        "nothing on the screen changed".to_owned()
+    } else if changed < 0.001 {
+        "less than 0.1% of the screen changed".to_owned()
+    } else {
+        format!("{:.1}% of the screen changed", changed * 100.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screen(paint: impl Fn(u32, u32) -> bool) -> RgbImage {
+        RgbImage::from_fn(200, 100, |x, y| if paint(x, y) { Rgb([0, 0, 0]) } else { Rgb([250, 250, 250]) })
+    }
+
+    #[test]
+    fn two_changed_places_become_two_framed_areas_and_noise_does_not_count() {
+        let before = screen(|_, _| false);
+        let after = RgbImage::from_fn(200, 100, |x, y| {
+            if (10..20).contains(&x) && (10..20).contains(&y) || (150..160).contains(&x) && (60..70).contains(&y) {
+                Rgb([0, 0, 0])
+            } else if x == 100 {
+                Rgb([245, 248, 250])
+            } else {
+                Rgb([250, 250, 250])
+            }
+        });
+        let difference = compare(&before, &after);
+        assert_eq!(difference.areas.len(), 2);
+        assert!((difference.changed - 200.0 / 20000.0).abs() < 1e-9);
+        let (x, y, w, h) = difference.areas[0];
+        assert!(x <= 10 && y <= 10 && x + w >= 20 && y + h >= 20);
+        assert_eq!(*difference.picture.get_pixel(15, 15), RED);
+        assert_ne!(*difference.picture.get_pixel(100, 50), RED);
+    }
+
+    #[test]
+    fn the_focus_holds_every_area_inside_the_screen_at_16_by_9() {
+        let (x, y, w, h) = focus(&[(1100, 150, 60, 30), (900, 160, 20, 20)], 1280, 720);
+        assert!(x <= 900 && y <= 150 && x + w >= 1160 && y + h >= 180);
+        assert!(x + w <= 1280 && y + h <= 720);
+        assert!((w * 9).abs_diff(h * 16) <= 16);
+        assert_eq!(focus(&[], 1280, 720), (0, 0, 1280, 720));
+    }
+
+    #[test]
+    fn the_same_screen_has_no_areas() {
+        let same = screen(|x, _| x < 50);
+        let difference = compare(&same, &same);
+        assert_eq!((difference.changed, difference.areas.len()), (0.0, 0));
+        assert_eq!(describe(0.0), "nothing on the screen changed");
+        assert_eq!(describe(0.0123), "1.2% of the screen changed");
+    }
+}

@@ -26,13 +26,20 @@ pub fn render(evidence: &Evidence, description: &str) -> Report {
     };
     let unchanged = judged.iter().filter(unchanged_test).count();
     let skipped = judged.iter().filter(skipped_test).count();
-    let rows: Vec<&Judged> = judged.iter().filter(|j| !unchanged_test(j) && !skipped_test(j)).collect();
+    let mut rows: Vec<&Judged> = judged.iter().filter(|j| !unchanged_test(j) && !skipped_test(j)).collect();
+    let place = |j: &Judged| criteria.iter().position(|c| criteria::same(c, j.criterion)).unwrap_or(usize::MAX);
+    let rank = |s: Surface| match s {
+        Surface::Unit => 1,
+        Surface::Visual => 2,
+        _ => 0,
+    };
+    rows.sort_by_key(|j| (place(j), rank(j.surface)));
     if judged.is_empty() {
         md.push_str("No proofs ran.\n");
     } else if !rows.is_empty() {
         md.push_str("| Criterion | Surface | Result |\n| --- | --- | --- |\n");
         for j in &rows {
-            let _ = writeln!(md, "| {} | {} | {} |", cell(j.criterion), surface(j.surface), result(j.verdict));
+            let _ = writeln!(md, "| {} | {} | {} |", cell(j.criterion), surface(j.surface), cell(&outcome(j)));
         }
     }
     if unchanged > 0 {
@@ -83,9 +90,24 @@ fn surface(s: Surface) -> &'static str {
         Surface::Cli => "command line",
         Surface::Api => "HTTP API",
         Surface::Unit => "test",
-        Surface::Visual => "visual",
+        Surface::Visual => "screen picture",
         Surface::Unseen => "not visible",
         Surface::Architecture => "architecture",
+    }
+}
+
+/// The result of one proof in words, with what it saw where that helps: what the old code showed, how much
+/// of the screen changed.
+fn outcome(j: &Judged) -> String {
+    let before = j.before.and_then(|b| b.detail.as_deref());
+    let after = j.after.and_then(|a| a.detail.as_deref());
+    match (j.surface, j.verdict) {
+        (Surface::Visual, Verdict::Shown) => format!("✅ changed: {}", after.unwrap_or("the screen changed")),
+        (Surface::Visual, Verdict::StillHolds) => "➖ the screen looks the same".to_owned(),
+        (_, Verdict::Shown) if before.is_some() => {
+            format!("✅ shown: failed before ({}), passes now", before.unwrap_or_default())
+        }
+        (_, verdict) => result(verdict).to_owned(),
     }
 }
 
