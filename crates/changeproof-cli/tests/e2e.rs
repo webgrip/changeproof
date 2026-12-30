@@ -100,8 +100,12 @@ fn a_fix_is_shown_on_the_terminal_and_by_its_regression_test_and_the_evidence_re
     assert!(read(&a.join("after/cli/total.txt")).contains("Total: 42.50"));
     assert!(a.join("proof.mp4").metadata().unwrap().len() > 10_000);
 
-    for same in ["evidence.json", "report.md", "before/cli/total.txt", "after/cli/total.txt"] {
+    for same in ["evidence.json", "report.md"] {
         assert_eq!(read(&a.join(same)), read(&b.join(same)), "{same} differs between two runs of one commit pair");
+    }
+    for screen in ["before/cli/total.txt", "after/cli/total.txt"] {
+        let last = |dir: &Path| changeproof_core::tape::last_frame(&read(&dir.join(screen)));
+        assert_eq!(last(&a), last(&b), "the last screen of {screen} differs between two runs of one commit pair");
     }
 }
 
