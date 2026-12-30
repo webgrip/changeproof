@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use changeproof_core::config::Config;
+use changeproof_core::config::{Config, UnitSurface};
 use changeproof_core::evidence::{Outcome, Proof, Side, Step, Surface};
 use changeproof_core::{glob, junit, tape};
 
@@ -18,28 +18,23 @@ fn side_name(side: Side) -> &'static str {
 /// Runs the project's test command on one side and turns every test case into a proof.
 pub fn unit(config: &Config, tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<Vec<Proof>> {
     let Some(unit) = &config.unit else { return Ok(Vec::new()) };
-    if tree.side == Side::Before {
-        for entry in &unit.from_head {
-            if glob::is_pattern(entry) {
-                for path in changed.iter().filter(|p| glob::matches(entry, p) && head.path.join(p).is_file()) {
-                    copy(&head.path.join(path), &tree.path.join(path))
-                        .with_context(|| format!("cannot take {path} from the head commit"))?;
-                }
-            } else {
-                copy(&head.path.join(entry), &tree.path.join(entry))
-                    .with_context(|| format!("cannot take {entry} from the head commit"))?;
-            }
+    let cases = if tree.side == Side::Before {
+        take_from_head(unit, tree, head, changed)?;
+        let with_head = run_tests(unit, tree)?.unwrap_or_default();
+        if junit::lost_suites(&with_head) {
+            restore(tree)?;
+            let own = run_tests(unit, tree)?.unwrap_or_default();
+            take_from_head(unit, tree, head, changed)?;
+            junit::before(with_head, own)
+        } else {
+            with_head
         }
-    }
-    let (_, output) = shell(&tree.path, &unit.command)?;
-    let report = tree.path.join(&unit.report);
-    let Ok(xml) = std::fs::read_to_string(&report) else {
-        if tree.side == Side::Before {
-            return Ok(Vec::new());
+    } else {
+        match run_tests(unit, tree)? {
+            Some(cases) => cases,
+            None => bail!("the test command wrote no {} on the head commit", unit.report),
         }
-        bail!("the test command wrote no {} on the head commit:\n{}", unit.report, tail(&output));
     };
-    let cases = junit::parse(&xml).map_err(anyhow::Error::msg)?;
     Ok(cases
         .into_iter()
         .map(|c| Proof {
@@ -54,6 +49,38 @@ pub fn unit(config: &Config, tree: &Worktree, head: &Worktree, changed: &[String
             observed: None,
         })
         .collect())
+}
+
+/// Copies the merge request's proof files (`from_head`) into the base worktree.
+fn take_from_head(unit: &UnitSurface, tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<()> {
+    for entry in &unit.from_head {
+        if glob::is_pattern(entry) {
+            for path in changed.iter().filter(|p| glob::matches(entry, p) && head.path.join(p).is_file()) {
+                copy(&head.path.join(path), &tree.path.join(path)).with_context(|| format!("cannot take {path} from the head commit"))?;
+            }
+        } else {
+            copy(&head.path.join(entry), &tree.path.join(entry)).with_context(|| format!("cannot take {entry} from the head commit"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts the worktree back to its commit: files taken from the head commit and the last report go.
+fn restore(tree: &Worktree) -> Result<()> {
+    crate::run::git(&tree.path, &["checkout", "--", "."])?;
+    crate::run::git(&tree.path, &["clean", "-fdq"])?;
+    Ok(())
+}
+
+/// Runs the test command and reads its report; `None` when it wrote none.
+fn run_tests(unit: &UnitSurface, tree: &Worktree) -> Result<Option<Vec<junit::Case>>> {
+    let report = tree.path.join(&unit.report);
+    std::fs::remove_file(&report).ok();
+    shell(&tree.path, &unit.command)?;
+    match std::fs::read_to_string(&report) {
+        Ok(xml) => junit::parse(&xml).map(Some).map_err(anyhow::Error::msg),
+        Err(_) => Ok(None),
+    }
 }
 
 /// Records every tape on one side with VHS and judges its expectations against the screen text.

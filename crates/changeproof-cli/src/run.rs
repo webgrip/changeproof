@@ -200,3 +200,27 @@ pub fn shell(dir: &Path, command: &str) -> Result<(bool, String)> {
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     Ok((output.status.success(), text))
 }
+
+/// Rebuilds the video, Ploeg's report and the manifest of a package from its `evidence.json`, without
+/// running anything again: for a new layout, or after the recordings were made elsewhere.
+pub fn recompose(out: &Path, description: Option<&Path>) -> Result<()> {
+    let json = std::fs::read_to_string(out.join("evidence.json")).with_context(|| format!("{} holds no evidence.json", out.display()))?;
+    let evidence = Evidence::parse(&json)?;
+    let description = match description {
+        Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
+        None => String::new(),
+    };
+    let laps: Vec<(String, f64)> = std::fs::read_to_string(out.join("manifest.json"))
+        .ok()
+        .and_then(|m| serde_json::from_str::<serde_json::Value>(&m).ok())
+        .and_then(|m| m.get("seconds").and_then(|s| s.as_object().cloned()))
+        .map(|s| s.into_iter().filter_map(|(k, v)| v.as_f64().map(|v| (k, v))).collect())
+        .unwrap_or_default();
+    std::fs::remove_file(out.join("proof.mp4")).ok();
+    compose::video(&evidence, out)?;
+    std::fs::remove_dir_all(out.join(".work")).ok();
+    let film = out.join("proof.mp4").exists().then_some("proof.mp4");
+    std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;
+    std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&ploeg::report(&evidence, &description, film))? + "\n")?;
+    compose::manifest(&evidence, out, &laps)
+}

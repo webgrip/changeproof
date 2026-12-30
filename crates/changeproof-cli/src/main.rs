@@ -59,6 +59,14 @@ enum Command {
         #[arg(long)]
         require_all: bool,
     },
+    /// Rebuild a package's video, reports and manifest from its evidence.json, without running the proofs.
+    Compose {
+        /// The package folder.
+        out: PathBuf,
+        /// The merge request's description, for its acceptance criteria.
+        #[arg(long)]
+        description: Option<PathBuf>,
+    },
     /// Scan files of a package for secrets and denylisted text; exits 1 on any finding.
     Guard {
         files: Vec<PathBuf>,
@@ -91,6 +99,11 @@ fn main() -> Result<ExitCode> {
                 run::Ending::Refused => 2,
                 run::Ending::WithoutProof => 3,
             }))
+        }
+        Command::Compose { out, description } => {
+            run::recompose(&out, description.as_deref())?;
+            println!("{}", out.display());
+            Ok(ExitCode::SUCCESS)
         }
         Command::Guard { files, deny } => {
             let mut findings = Vec::new();

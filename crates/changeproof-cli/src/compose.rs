@@ -13,6 +13,8 @@ use crate::run::files;
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
+/// Seconds each clip holds its last frame, so a result printed at the very end can be read.
+const HOLD: u32 = 2;
 
 /// Joins every shown terminal proof, before then after, into `proof.mp4` with a label on each clip.
 /// Writes nothing when no proof with a recording on both sides shows a change.
@@ -40,7 +42,7 @@ pub fn video(evidence: &Evidence, out: &Path) -> Result<()> {
         std::fs::write(&label_file, label)?;
         let _ = write!(
             graph,
-            "[{i}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=0x171717,setsar=1,fps=30,\
+            "[{i}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=0x171717,setsar=1,fps=30,tpad=stop_mode=clone:stop_duration={HOLD},\
              drawtext=font='DejaVu Sans':textfile='{}':fontsize=26:fontcolor=white:x=40:y=36:box=1:boxcolor=0x000000@0.65:boxborderw=14[v{i}];",
             label_file.display()
         );
