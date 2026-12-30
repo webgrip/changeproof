@@ -184,7 +184,7 @@ fn worktree(repo: &Path, out: &Path, commit: &str, side: Side) -> Result<Worktre
     Ok(Worktree { repo: repo.to_path_buf(), path, side })
 }
 
-fn scan(out: &Path, deny: &[String]) -> Result<Vec<guard::Finding>> {
+pub fn scan(out: &Path, deny: &[String]) -> Result<Vec<guard::Finding>> {
     let mut findings = Vec::new();
     for file in files(out)? {
         let is_text = file.extension().is_some_and(|e| e == "md" || e == "txt" || e == "json");

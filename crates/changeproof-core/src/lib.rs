@@ -10,6 +10,7 @@ pub mod guard;
 pub mod hurl;
 pub mod junit;
 pub mod ploeg;
+pub mod publish;
 pub mod report;
 pub mod tape;
 pub mod verdict;

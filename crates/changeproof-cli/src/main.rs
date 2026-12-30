@@ -1,4 +1,5 @@
 mod compose;
+mod publish;
 mod run;
 mod served;
 mod surfaces;
@@ -74,6 +75,31 @@ enum Command {
         #[arg(long)]
         title: Option<String>,
     },
+    /// Put the package on the merge request as one comment, replaced on every run: the film, the changed
+    /// screens and the report. The package is guarded again first; exits 2 when it is refused.
+    ///
+    /// The token comes from CHANGEPROOF_TOKEN, or GITHUB_TOKEN, GITLAB_TOKEN or FORGEJO_TOKEN.
+    Publish {
+        /// The package folder.
+        package: PathBuf,
+        #[arg(long, value_enum)]
+        forge: publish::Forge,
+        /// owner/name on GitHub and Forgejo, the project's path or id on GitLab.
+        #[arg(long)]
+        repo: String,
+        /// The pull or merge request's number.
+        #[arg(long)]
+        number: u64,
+        /// The forge's API, such as the /api/v1 of a Forgejo; GitHub's and GitLab's are known.
+        #[arg(long)]
+        api: Option<String>,
+        /// Where the film is served, for a forge that takes no uploads (GitHub).
+        #[arg(long)]
+        film_url: Option<String>,
+        /// Text that must never appear. Repeat for more.
+        #[arg(long)]
+        deny: Vec<String>,
+    },
     /// Scan files of a package for secrets and denylisted text; exits 1 on any finding.
     Guard {
         files: Vec<PathBuf>,
@@ -110,6 +136,23 @@ fn main() -> Result<ExitCode> {
         Command::Compose { out, description, title } => {
             run::recompose(&out, description.as_deref(), title.as_deref())?;
             println!("{}", out.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Publish { package, forge, repo, number, api, film_url, deny } => {
+            let findings = run::scan(&package, &deny)?;
+            if !findings.is_empty() {
+                for f in &findings {
+                    eprintln!("refused: {} in {}", f.what, f.source);
+                }
+                return Ok(ExitCode::from(2));
+            }
+            let api = match api {
+                Some(api) => api,
+                None => publish::default_api(forge)?,
+            };
+            let target = publish::Target { forge, api, repo, number, token: publish::token(forge)?, film_url };
+            let id = publish::publish(&package, &target)?;
+            println!("comment {id}");
             Ok(ExitCode::SUCCESS)
         }
         Command::Guard { files, deny } => {

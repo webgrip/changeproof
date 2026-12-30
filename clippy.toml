@@ -1,1 +1,1 @@
-doc-valid-idents = ["GitLab", "GitHub", "Forgejo", "TechDocs", "Playwright", "VHS", "JUnit", "ffmpeg", ".."]
+doc-valid-idents = ["CHANGEPROOF_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "FORGEJO_TOKEN", "GitLab", "GitHub", "Forgejo", "TechDocs", "Playwright", "VHS", "JUnit", "ffmpeg", ".."]
