@@ -38,6 +38,15 @@ Two runs of one commit pair give the same `evidence.json`, `report.md` and `repo
 checks this. Output that changes by itself, such as a test runner's duration, needs a `[cli] mask`. The recordings differ in their bytes, because VHS captures the screen in real time; their
 hashes in `manifest.json` show it.
 
+## changeproof compose
+
+```sh
+changeproof compose PACKAGE [--description mr.md]
+```
+
+Rebuilds `proof.mp4`, `report.md`, `report.json` and `manifest.json` of a package from its `evidence.json`,
+without running any proof again.
+
 ## changeproof report
 
 ```sh

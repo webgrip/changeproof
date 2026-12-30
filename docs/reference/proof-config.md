@@ -29,7 +29,7 @@ deny = ["@real-customer.example"]   # text that must never appear in the package
 | `cli.proofs[].criterion` | the acceptance criterion the tape proves, in the merge request's words |
 | `cli.mask` | patterns blanked in the screen before two runs are compared, for output such as durations or dates |
 | `unit.command` | the project's own test command; its exit code is ignored, the report counts |
-| `unit.from_head` | paths, or patterns such as `**/*_test.go` over the files the merge request changes, taken into the base worktree, so a new regression test also runs against the old code, where it must fail |
+| `unit.from_head` | paths, or patterns such as `**/*_test.go` over the files the merge request changes, taken into the base worktree, so a new regression test also runs against the old code, where it must fail. When a suite does not build that way, because the new tests need new code, the old code's own tests run too: existing tests compare fairly and the new ones count as new |
 | `unit.criteria` | a test's id (`classname::name`) to its criterion; a subtest (`Name/case`) proves what its parent proves; without a mapping, the test's name is read as the criterion |
 | `guard.deny` | compared without case against every text in the package |
 
