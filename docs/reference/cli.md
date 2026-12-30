@@ -1,0 +1,54 @@
+# Command line
+
+## changeproof run
+
+```sh
+changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--require-all]
+```
+
+Checks out base and head in two worktrees, runs every proof in `changeproof.toml` against both, and writes
+the package to `.changeproof/<head>/` (or `--out`).
+
+| Exit | Means |
+| --- | --- |
+| 0 | every proof holds on head |
+| 1 | a proof fails on head: the merge request breaks what it claims |
+| 2 | the guard refused the package: it shows a secret or denylisted text |
+| 3 | a criterion has no proof, and `--require-all` is set |
+
+Needs on the machine: git; for `[cli]` VHS with ttyd and ffmpeg (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
+point at other binaries); for `[unit]` whatever the project's test command needs.
+
+## The package
+
+| File | What |
+| --- | --- |
+| `report.md` | the merge request comment |
+| `evidence.json` | every proof on both sides, with its steps, times and outcomes |
+| `proof.mp4` | every shown terminal proof, before then after; only when one is shown |
+| `before/cli/<tape>.mp4`, `after/cli/<tape>.mp4` | each side's recording |
+| `before/cli/<tape>.txt`, `after/cli/<tape>.txt` | the screen text VHS wrote, which the expectations are judged on |
+| `manifest.json` | the commit pair, the tool versions and a hash of every file |
+
+## What repeats
+
+Two runs of one commit pair give the same `evidence.json`, `report.md` and screen text; the end-to-end test
+checks this. The recordings differ in their bytes, because VHS captures the screen in real time; their
+hashes in `manifest.json` show it.
+
+## changeproof report
+
+```sh
+changeproof report --evidence evidence.json [--description mr.md] [--require-all]
+```
+
+Writes the comment from an evidence file. Exit 1 when a proof is broken, also 1 with `--require-all` when a
+criterion has no proof.
+
+## changeproof guard
+
+```sh
+changeproof guard FILE... [--deny TEXT]...
+```
+
+Scans files for credentials and denylisted text. Exit 1 on a finding, with each finding on stderr.

@@ -13,7 +13,9 @@ nav:
       - Architecture: concepts/architecture.md
   - Reference:
       - changeproof.toml: reference/proof-config.md
+      - Command line: reference/cli.md
   - How-to:
+      - Prove a command-line change: how-to/prove-a-cli-change.md
       - Contribute: how-to/contribute.md
   - Research:
       - "Prior art (2026-12-30)": research/2026-12-30-mr-video-proof-landscape.md
@@ -27,3 +29,5 @@ nav:
       - "0006 Compose with ffmpeg": adrs/0006-compose-with-ffmpeg.md
       - "0007 One comment, Forgejo first": adrs/0007-one-comment-forgejo-first.md
       - "0008 A guard refuses real data": adrs/0008-a-guard-refuses-real-data.md
+      - "0009 Tapes are rewritten and judged by changeproof": adrs/0009-tapes-are-rewritten-and-judged-by-changeproof.md
+      - "0010 changeproof lives on GitHub, under MIT": adrs/0010-github-is-the-home.md

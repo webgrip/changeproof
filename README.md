@@ -11,7 +11,12 @@ No language model runs. The same commit gives the same verdicts.
 - [Decisions](docs/adrs/README.md)
 - [Prior art](docs/research/2026-12-30-mr-video-proof-landscape.md)
 
-Status: M0, the repository and the core. Nothing to install yet.
+Status: M1. `changeproof run` proves command-line changes (VHS tapes) and unit and regression tests (JUnit), before and after; see [Prove a command-line change](docs/how-to/prove-a-cli-change.md). Web, API and publishing come next.
+
+```sh
+cargo install --git https://github.com/webgrip/changeproof changeproof-cli
+changeproof run --base origin/main --description mr.md
+```
 
 ## Develop
 

@@ -1,38 +1,43 @@
 # changeproof.toml
 
-Draft: the shape M1 and M2 implement. Unknown keys are refused.
+At the root of the repository, read from the head commit. Unknown keys are refused, so a typo fails
+the run instead of being ignored.
+
+## Available now
 
 ```toml
-[app]
-start = "npm run start"            # how to start one side; {port} and {worktree} are filled in
-ready = "http://127.0.0.1:{port}/health"
-seed = "npm run seed:invented"     # invented data only; runs on both sides
-
-[web]
-tests = "e2e/**/*.spec.ts"
-tag = "@proof"
-viewport = { width = 1600, height = 900 }
-locale = "en-GB"
-timezone = "Europe/Amsterdam"
-clock = "2026-01-15T09:00:00Z"
-
 [cli]
-tapes = "proof/cli/*.tape"
-build = "cargo build --release"    # per side; the tape runs the side's own binary
-
-[api]
-files = "proof/api/*.hurl"
+build = "cargo build --release"     # optional: run in each side's worktree before its tapes
+proofs = [
+  { tape = "proof/cli/total.tape", criterion = "The total includes every price" },
+]
 
 [unit]
-command = "cargo test --workspace -- -Z unstable-options --format junit"
-report = "target/junit.xml"
+command = "python3 -m pytest -q --junitxml=.changeproof-junit.xml tests"
+report = ".changeproof-junit.xml"   # the JUnit XML the command writes, relative to the worktree
+from_head = ["tests"]               # taken from the head commit into the base worktree first
+criteria = { "tests.test_total::test_total_includes_every_price" = "The total includes every price" }
 
 [guard]
-deny = ["@example-customer.com"]   # real names and domains that must never be on screen
-
-[publish]
-forge = "forgejo"                  # forgejo, gitlab or github
+deny = ["@real-customer.example"]   # text that must never appear in the package
 ```
 
-Criteria come from the merge request's description: every list item under a heading named
-`Acceptance criteria` (or `Done when`). A proof matches a criterion when its title is the same text.
+| Key | Meaning |
+| --- | --- |
+| `cli.proofs[].tape` | a VHS tape in the head commit; it runs against both sides |
+| `cli.proofs[].criterion` | the acceptance criterion the tape proves, in the merge request's words |
+| `unit.command` | the project's own test command; its exit code is ignored, the report counts |
+| `unit.from_head` | files or folders the merge request adds or changes for its proof, such as tests; copying them into the base worktree makes a new regression test run against the old code, where it must fail |
+| `unit.criteria` | a test's id (`classname::name`) to its criterion; without it, the test's name is read as the criterion |
+| `guard.deny` | compared without case against every text in the package |
+
+## Later milestones
+
+`[web]` (Playwright), `[api]` (Hurl), `[visual]` (odiff), `[behaviour]` (Gherkin), `[app]` (how to start
+and seed a side) and `[publish]` (the forge) are planned; see the [plan](../plan.md).
+
+## Acceptance criteria
+
+`--description` gives changeproof the merge request's description. Every list item under a heading named
+`Acceptance criteria`, `Done when` or `Acceptatiecriteria` is a criterion. A proof matches a criterion when
+its criterion is the same text, after trimming; a criterion without a match is listed as without proof.

@@ -103,7 +103,7 @@ The same commit pair must give the same verdicts every time, and the video shoul
 | End to end | a fixture repository per surface with two commits (a bug, then its fix): a web app, a CLI, an API | `fixtures/`, `mise run e2e` |
 | Gates | each rule fails once on purpose: head fails, base passes too, a criterion without proof, a secret on screen | `tests/gates` |
 | Determinism | the e2e package twice, manifests equal | CI |
-| Its own merge requests | changeproof runs on its own merge requests from M2 on | `.forgejo/workflows` |
+| Its own merge requests | changeproof runs on its own merge requests from M2 on | `.github/workflows` |
 
 ## Milestones
 
@@ -112,7 +112,7 @@ Each one ends with something a person can use, and its own proof.
 | # | Delivers | Done when |
 | --- | --- | --- |
 | M0 | This repository: standards, plan, decisions, a core that builds and tests, CI | `mise run verify` is green in CI; the owner has read the plan |
-| M1 | The core: evidence model, verdicts, report, guard; CLI surface with VHS; unit surface from JUnit | `changeproof run` on the CLI fixture writes a package with a before/after terminal video and a red-to-green table |
+| M1 | The core: evidence model, verdicts, report, guard; CLI surface with VHS; unit surface from JUnit | `changeproof run` on the CLI fixture writes a package with a before/after terminal video and a red-to-green table (done: the end-to-end test in CI) |
 | M2 | Web surface: Playwright adapter, two worktrees, seeded data, frozen clock | the web fixture gives a video with ticks; the determinism check passes |
 | M3 | Publishing: one comment on Forgejo, then GitLab and GitHub; a reusable workflow | a merge request in a test repository on Forgejo gets the comment, updated on a second push |
 | M4 | HTTP API with Hurl, visual with odiff, behaviour with Gherkin | each surface has a fixture and a golden |
@@ -130,7 +130,7 @@ Each one ends with something a person can use, and its own proof.
 
 The records are in [decisions](adrs/README.md). Open questions for the owner:
 
-1. Where the code lives for good: GitHub now, Forgejo-leading later?
-2. The licence: private for now, or open source from the start like most of the prior art?
-3. Which application is the first real user after the fixtures?
-4. Is 100 seconds the right maximum, and is one video per merge request right, or one per criterion?
+1. Which application is the first real user after the fixtures?
+2. Is 100 seconds the right maximum, and is one video per merge request right, or one per criterion?
+
+Decided: GitHub, public, MIT ([0010](adrs/0010-github-is-the-home.md)).

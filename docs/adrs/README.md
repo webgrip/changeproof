@@ -15,3 +15,5 @@ Status: `proposed` (waiting for the owner), `accepted`, `rejected`, `deprecated`
 | [0006](0006-compose-with-ffmpeg.md) | Compose with ffmpeg, not with a browser renderer | proposed | 2026-12-30 |
 | [0007](0007-one-comment-forgejo-first.md) | One comment per merge request, Forgejo first | proposed | 2026-12-30 |
 | [0008](0008-a-guard-refuses-real-data.md) | A guard refuses a package that shows real data or secrets | proposed | 2026-12-30 |
+| [0009](0009-tapes-are-rewritten-and-judged-by-changeproof.md) | Tapes are rewritten for recording and judged by changeproof | proposed | 2026-12-30 |
+| [0010](0010-github-is-the-home.md) | changeproof lives on GitHub, under MIT | accepted | 2026-12-30 |
