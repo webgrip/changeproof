@@ -18,6 +18,7 @@ pub struct Request {
     pub description: Option<PathBuf>,
     pub config: Option<PathBuf>,
     pub proofs: Option<PathBuf>,
+    pub ticket: Option<PathBuf>,
     pub title: Option<String>,
     pub require_all: bool,
 }
@@ -113,16 +114,27 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
         clock.lap(&format!("app {side}"));
     }
     served::differences(&mut proofs, &out)?;
-    let description = match &request.description {
+    let written = match &request.description {
         Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
         None => String::new(),
     };
+    let ticket = match &request.ticket {
+        Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
+        None => String::new(),
+    };
+    let description = if changeproof_core::criteria::from_description(&ticket).is_empty() { written.clone() } else { ticket.clone() };
+    let problem = film::why(&ticket);
     let about = film::About {
-        title: match &request.title {
+        title: film::headline(&match &request.title {
             Some(t) => t.clone(),
             None => git(&repo, &["log", "-1", "--format=%s", &head])?,
-        },
-        why: film::why(&description),
+        }),
+        why: if problem.is_empty() { film::why(&written) } else { problem },
+        ticket: [ticket.as_str(), written.as_str(), &git(&repo, &["log", "-1", "--format=%B", &head])?]
+            .iter()
+            .map(|t| film::ticket(t))
+            .find(|t| !t.is_empty())
+            .unwrap_or_default(),
     };
     let code = film::excerpts(&git(
         &repo,
@@ -257,8 +269,9 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
         std::fs::read_to_string(out.join("film.json")).ok().and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
     let about: film::About = serde_json::from_value(saved["about"].clone()).unwrap_or_default();
     let about = film::About {
-        title: title.map_or(about.title, str::to_owned),
+        title: title.map_or(about.title, film::headline),
         why: if description.is_empty() { about.why } else { film::why(&description) },
+        ticket: about.ticket,
     };
     std::fs::write(
         out.join("film.json"),
@@ -280,7 +293,14 @@ fn finish_film(evidence: &Evidence, description: &str, about: &film::About, code
         .filter_map(|p| p.media.as_ref().filter(|m| Path::new(m).extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))))
         .filter_map(|m| Some((m.clone(), std::fs::read_to_string(out.join(m)).ok()?)))
         .collect();
-    let plan = film::plan(evidence, description, about, code, &texts);
+    let lengths: std::collections::BTreeMap<String, f64> = evidence
+        .proofs
+        .iter()
+        .filter_map(|p| p.media.as_ref())
+        .filter(|m| Path::new(m).extension().is_some_and(|e| e.eq_ignore_ascii_case("webm") || e.eq_ignore_ascii_case("mp4")))
+        .filter_map(|m| Some((m.clone(), compose::duration(&out.join(m)).ok()?)))
+        .collect();
+    let plan = film::plan(evidence, description, about, code, &texts, &lengths);
     let starts = compose::video(&plan, out)?;
     let made = out.join("proof.mp4").exists().then_some("proof.mp4");
     let mut for_ploeg = ploeg::report(evidence, description, made);

@@ -1,5 +1,21 @@
 const recorded = {
-  video: { mode: 'on', size: { width: 1280, height: 720 } },
+  video: {
+    mode: 'on',
+    size: { width: 1280, height: 720 },
+    show: {
+      actions: {
+        duration: 600,
+        position: 'top-right',
+        fontSize: 1,
+        cursor: 'pointer',
+        style: {
+          point: 'width: 28px; height: 28px; border-radius: 50%; background: rgba(239, 68, 68, .55); box-shadow: 0 0 0 7px rgba(239, 68, 68, .25)',
+          highlight: 'outline: 3px solid #f59e0b; outline-offset: 2px; background: rgba(245, 158, 11, .10)',
+          title: 'display: none',
+        },
+      },
+    },
+  },
   screenshot: 'on',
   trace: 'off',
   viewport: { width: 1280, height: 720 },

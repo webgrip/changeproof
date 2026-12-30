@@ -106,7 +106,7 @@ fn a_fix_is_shown_on_the_terminal_and_by_its_regression_test_and_the_evidence_re
 }
 
 #[test]
-fn a_fix_that_does_not_work_is_broken_and_fails_the_run() {
+fn a_fix_that_does_not_work_is_broken_fails_the_run_and_is_filmed_failing() {
     if !tools_present() {
         return;
     }
@@ -119,7 +119,8 @@ fn a_fix_that_does_not_work_is_broken_and_fails_the_run() {
     let report = read(&out.path().join("p/report.md"));
     assert!(report.contains("❌ broken: fails now"), "{report}");
     assert!(report.contains("the terminal never shows Total: 42.50"), "{report}");
-    assert!(!out.path().join("p/proof.mp4").exists());
+    assert!(out.path().join("p/proof.mp4").exists(), "a criterion that still fails gets a chapter that ends in red");
+    assert!(out.path().join("p/film-sheet.png").exists());
 }
 
 fn web_tools_present() -> bool {
@@ -146,10 +147,10 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
 
     let report = read(&package.join("report.md"));
     for row in [
-        "| The cart total includes every item | screen | ✅ shown: failed before (Expected: \"€42.50\"; Received: \"€30.00\"",
+        "| The cart total includes every item | screen | ✅ shown: failed before (expected “€42.50”, the page showed “€30.00”), passes now |",
         "| The cart total includes every item | screen picture | ✅ changed: less than 0.1% of the screen changed |",
         "| The API totals every price | HTTP API | ✅ shown: failed before (jsonpath \"$.total\" == 42.5, but got integer <30>), passes now |",
-        "| A single item costs what its price says | behaviour | ✅ shown: failed before (Expected: \"€12.50\"; Received: \"€0.00\"",
+        "| A single item costs what its price says | behaviour | ✅ shown: failed before (expected “€12.50”, the page showed “€0.00”), passes now |",
     ] {
         assert!(report.contains(row), "{row}\n{report}");
     }
@@ -165,4 +166,13 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     let ploeg = read(&package.join("report.json"));
     assert!(ploeg.contains("\"seconds\""), "{ploeg}");
     assert!(package.join("proof.mp4").metadata().unwrap().len() > 100_000);
+    assert!(package.join("film-sheet.png").exists());
+    let seconds = film_seconds(&package.join("proof.mp4"));
+    assert!((15.0..50.0).contains(&seconds), "the film takes {seconds} s");
+}
+
+fn film_seconds(film: &Path) -> f64 {
+    let output =
+        Command::new("ffprobe").args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(film).output().unwrap();
+    String::from_utf8_lossy(&output.stdout).trim().parse().unwrap()
 }
