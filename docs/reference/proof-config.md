@@ -33,10 +33,45 @@ deny = ["@real-customer.example"]   # text that must never appear in the package
 | `unit.criteria` | a test's id (`classname::name`) to its criterion; a subtest (`Name/case`) proves what its parent proves; without a mapping, the test's name is read as the criterion |
 | `guard.deny` | compared without case against every text in the package |
 
-## Later milestones
+## Browser, scenarios, screens and the API
 
-`[web]` (Playwright), `[api]` (Hurl), `[visual]` (odiff), `[behaviour]` (Gherkin), `[app]` (how to start
-and seed a side) and `[publish]` (the forge) are planned; see the [plan](../plan.md).
+```toml
+[app]
+build = "npm ci"                    # run first in each worktree
+start = "npm start"                 # keeps running; stopped with its whole process group when the side is done
+ready = "http://localhost:3000/"    # polled until it answers below 400
+ready_seconds = 120
+env = { PORT = "3000" }
+
+[web]
+config = "playwright.config.ts"     # the project's own config; leave out to use `tests` as the test folder
+tests = "proof/web"
+from_head = ["proof"]               # new tests also run against the old code
+prepare = "npx bddgen"              # after from_head, before the tests: playwright-bdd turns .feature files into tests
+project = "chromium"                # optional: one Playwright project
+grep = "@proof"                     # optional: only tests whose title matches
+base_url = "http://localhost:3000"  # optional: overrides the config's baseURL
+slow_mo = 300                       # milliseconds after every action, so a person can follow the film
+criteria = { "adds up the cart" = "The cart total includes every item" }
+
+[api]
+from_head = ["proof/api"]
+variables = { host = "http://localhost:3000" }
+proofs = [{ file = "proof/api/total.hurl", criterion = "The API totals every price" }]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `app` | how a side is built and served; both sides run one after the other, on the same port |
+| `web.config` | changeproof writes a config next to it that imports it and turns on video, a final screenshot, a 1280×720 viewport, `en-GB`, UTC, one worker and no retries, with its own reporter; nothing else in the project's config changes, so its `webServer` still works |
+| `web` steps | each `test.step` is a caption in the film, green when it passed and red with what the page had when it failed. In a Gherkin scenario every Given, When and Then is a step |
+| `web.criteria` | a test's title to its criterion; without one the title is the criterion. A scenario's name is its title |
+| screens | the last screen of every browser test on both sides is compared pixel by pixel. The package holds `-changed.png`, the after screen with what changed in red and framed, and `-zoom-before.png` and `-zoom-after.png`, both cut around the change |
+| `api.proofs[].file` | a Hurl file in the head commit, run with `--test` against each side; its asserts decide, and its requests and answers are shown before and after |
+
+The browser proofs need `@playwright/test` in the project and its browser installed; the API proofs need
+[Hurl](https://hurl.dev) 7. Step times are measured, so they differ a little between two runs; verdicts
+and what the proofs saw do not.
 
 ## Acceptance criteria
 

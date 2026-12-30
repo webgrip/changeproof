@@ -16,6 +16,7 @@ nav:
       - Command line: reference/cli.md
   - How-to:
       - Prove a command-line change: how-to/prove-a-cli-change.md
+      - Prove a web change: how-to/prove-a-web-change.md
       - Try it on an existing merge request: how-to/try-on-an-existing-merge-request.md
       - Contribute: how-to/contribute.md
   - Research:
@@ -35,3 +36,4 @@ nav:
       - "0009 Tapes are rewritten and judged by changeproof": adrs/0009-tapes-are-rewritten-and-judged-by-changeproof.md
       - "0010 changeproof lives on GitHub, under MIT": adrs/0010-github-is-the-home.md
       - "0011 The film reads at a glance": adrs/0011-the-film-reads-at-a-glance.md
+      - "0012 Browser, API and screens prove through the project's own tests": adrs/0012-browser-api-and-screens-through-the-projects-own-tests.md
