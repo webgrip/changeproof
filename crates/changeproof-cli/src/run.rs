@@ -17,6 +17,7 @@ pub struct Request {
     pub out: Option<PathBuf>,
     pub description: Option<PathBuf>,
     pub config: Option<PathBuf>,
+    pub proofs: Option<PathBuf>,
     pub title: Option<String>,
     pub require_all: bool,
 }
@@ -92,6 +93,12 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
             .context("the head commit has no changeproof.toml; pass --config")?,
     };
     let config = Config::parse(&config_text).map_err(anyhow::Error::msg)?;
+    if let Some(extra) = &request.proofs {
+        for tree in [&after, &before] {
+            surfaces::copy(extra, &tree.path)
+                .with_context(|| format!("cannot copy {} into the {} side", extra.display(), surfaces::side_name(tree.side)))?;
+        }
+    }
     let changed: Vec<String> = git(&repo, &["diff", "--name-only", &base, &head])?.lines().map(str::to_owned).collect();
     clock.lap("checkout");
 

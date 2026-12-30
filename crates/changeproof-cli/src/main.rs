@@ -60,6 +60,10 @@ enum Command {
         /// The merge request's title for the film; the head commit's subject when left out.
         #[arg(long)]
         title: Option<String>,
+        /// A folder copied into both sides before anything runs, laid out as the repository is: proofs for a
+        /// merge request that has none yet, to try it as it is.
+        #[arg(long)]
+        proofs: Option<PathBuf>,
         /// Exit 3 when a criterion in the description has no proof.
         #[arg(long)]
         require_all: bool,
@@ -123,8 +127,8 @@ fn main() -> Result<ExitCode> {
             let fails = report.broken > 0 || (require_all && report.without_proof > 0);
             Ok(if fails { ExitCode::FAILURE } else { ExitCode::SUCCESS })
         }
-        Command::Run { base, head, repo, out, description, config, title, require_all } => {
-            let (out, ending) = run::run(&run::Request { repo, base, head, out, description, config, title, require_all })?;
+        Command::Run { base, head, repo, out, description, config, title, proofs, require_all } => {
+            let (out, ending) = run::run(&run::Request { repo, base, head, out, description, config, proofs, title, require_all })?;
             println!("{}", out.display());
             Ok(ExitCode::from(match ending {
                 run::Ending::Proven => 0,

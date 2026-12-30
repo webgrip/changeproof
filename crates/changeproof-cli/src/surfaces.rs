@@ -154,7 +154,7 @@ pub fn cli(config: &Config, tree: &Worktree, head: &Worktree, out: &Path) -> Res
     Ok(proofs)
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
+pub fn copy(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
