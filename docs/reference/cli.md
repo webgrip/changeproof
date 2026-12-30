@@ -3,7 +3,7 @@
 ## changeproof run
 
 ```sh
-changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--title TEXT] [--proofs DIR] [--require-all]
+changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--title TEXT] [--ticket FILE] [--proofs DIR] [--require-all]
 ```
 
 Checks out base and head in two worktrees, runs every proof in `changeproof.toml` against both, and writes
@@ -17,7 +17,10 @@ repository, to try a merge request as it is. The time per phase is printed and k
 | 2 | the guard refused the package: it shows a secret or denylisted text |
 | 3 | a criterion has no proof, and `--require-all` is set |
 
-`--title` names the merge request in the film; without it, the head commit's subject does.
+`--title` names the merge request in the film; without it, the head commit's subject does, without a
+Conventional Commits prefix. `--ticket` gives the ticket as Markdown: its first paragraph is the problem
+the film opens on, and its acceptance criteria, when it has them, are the film's, in its words. A
+reference such as `VIK-123` in the ticket, the description or the head commit goes in the rail.
 
 Needs on the machine: git; for the film ffmpeg and a Chromium (a Playwright one is found by itself, or set
 `CHANGEPROOF_CHROME`); for `[cli]` VHS 2 (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
@@ -30,7 +33,8 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | `report.md` | the merge request comment |
 | `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, with the second in the film where it is shown, so Ploeg and Unfold read it as their change proof |
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
-| `proof.mp4` | the film: what the change is with every criterion's verdict, each shown recording before (red) then after (green), the code that changed, and the result; only when a recording shows a change |
+| `proof.mp4` | the film, 1920×1080: the problem, then a chapter per criterion with a recording, the old code only where it fails and the new code step by step, each ending on its verdict in words, then the result; the ticket and every criterion stay in a rail on the right ([ADR-0013](../adrs/0013-the-film-follows-the-reviewer.md)); only when a recording shows a change |
+| `film-sheet.png` | one still of every part of the film as it ends, to check the film without playing it |
 | `film.json` | the title, the why and the code excerpt the film shows, so `compose` can draw it again |
 | `before/cli/<tape>.mp4`, `after/cli/<tape>.mp4` | each side's recording |
 | `before/cli/<tape>.txt`, `after/cli/<tape>.txt` | the screen text VHS wrote, which the expectations are judged on |

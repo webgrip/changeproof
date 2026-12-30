@@ -25,6 +25,7 @@ nav:
       - "Trial on ploeg#719 (2026-12-30)": research/2026-12-30-trial-on-ploeg-pr-719.md
       - "Trials on three Ploeg fixes (2026-12-30)": research/2026-12-30-trials-on-three-ploeg-fixes.md
       - "Trial on unfold#826 (2026-12-30)": research/2026-12-30-trial-on-unfold-pr-826.md
+      - "What makes a change film clear (2026-12-30)": research/2026-12-30-what-makes-a-change-film-clear.md
   - Decisions:
       - Index: adrs/README.md
       - "0001 The merge request's own tests are the script": adrs/0001-the-merge-requests-own-tests-are-the-script.md
@@ -39,3 +40,4 @@ nav:
       - "0010 changeproof lives on GitHub, under MIT": adrs/0010-github-is-the-home.md
       - "0011 The film reads at a glance": adrs/0011-the-film-reads-at-a-glance.md
       - "0012 Browser, API and screens prove through the project's own tests": adrs/0012-browser-api-and-screens-through-the-projects-own-tests.md
+      - "0013 The film follows the reviewer": adrs/0013-the-film-follows-the-reviewer.md

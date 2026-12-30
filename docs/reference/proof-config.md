@@ -51,7 +51,7 @@ prepare = "npx bddgen"              # after from_head, before the tests: playwri
 project = "chromium"                # optional: one Playwright project
 grep = "@proof"                     # optional: only tests whose title matches
 base_url = "http://localhost:3000"  # optional: overrides the config's baseURL
-slow_mo = 300                       # milliseconds after every action, so a person can follow the film
+slow_mo = 0                         # extra milliseconds after every action; Playwright's cursor already paces them
 criteria = { "adds up the cart" = "The cart total includes every item" }
 
 [api]
@@ -63,7 +63,7 @@ proofs = [{ file = "proof/api/total.hurl", criterion = "The API totals every pri
 | Key | Meaning |
 | --- | --- |
 | `app` | how a side is built and served; both sides run one after the other, on the same port |
-| `web.config` | changeproof writes a config next to it that imports it and turns on video, a final screenshot, a 1280×720 viewport, `en-GB`, UTC, one worker and no retries, with its own reporter; nothing else in the project's config changes, so its `webServer` still works |
+| `web.config` | changeproof writes a config next to it that imports it and turns on video with Playwright's cursor, click point and target box (from Playwright 1.59, the cursor from 1.63), a final screenshot, a 1280×720 viewport, `en-GB`, UTC, one worker and no retries, with its own reporter; nothing else in the project's config changes, so its `webServer` still works |
 | `web` steps | each `test.step` is a caption in the film, green when it passed and red with what the page had when it failed. In a Gherkin scenario every Given, When and Then is a step |
 | `web.criteria` | a test's title to its criterion; without one the title is the criterion. A scenario's name is its title |
 | screens | the last screen of every browser test on both sides is compared pixel by pixel. The package holds `-changed.png`, the after screen with what changed in red and framed, and `-zoom-before.png` and `-zoom-after.png`, both cut around the change |

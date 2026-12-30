@@ -17,5 +17,6 @@ Status: `proposed` (waiting for the owner), `accepted`, `rejected`, `deprecated`
 | [0008](0008-a-guard-refuses-real-data.md) | A guard refuses a package that shows real data or secrets | proposed | 2026-12-30 |
 | [0009](0009-tapes-are-rewritten-and-judged-by-changeproof.md) | Tapes are rewritten for recording and judged by changeproof | proposed | 2026-12-30 |
 | [0010](0010-github-is-the-home.md) | changeproof lives on GitHub, under MIT | accepted | 2026-12-30 |
-| [0011](0011-the-film-reads-at-a-glance.md) | The film reads at a glance: cards, colour and a start per criterion | proposed | 2026-12-30 |
+| [0011](0011-the-film-reads-at-a-glance.md) | The film reads at a glance: cards, colour and a start per criterion | superseded by 0013 | 2026-12-30 |
 | [0012](0012-browser-api-and-screens-through-the-projects-own-tests.md) | Browser, API and screens prove through the project's own tests | proposed | 2026-12-30 |
+| [0013](0013-the-film-follows-the-reviewer.md) | The film follows the reviewer: problem, criteria, chapters, cut waiting | proposed | 2026-12-30 |
