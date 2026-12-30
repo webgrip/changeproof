@@ -11,7 +11,7 @@ pub fn report(evidence: &Evidence, description: &str, film: Option<&str>) -> Val
     let judged = judge(evidence);
     let mut rows = criteria::from_description(description);
     if rows.is_empty() {
-        for j in &judged {
+        for j in judged.iter().filter(|j| says_something(j)) {
             if !rows.iter().any(|r| criteria::same(r, j.criterion)) {
                 rows.push(j.criterion.to_owned());
             }
@@ -40,6 +40,16 @@ fn result(row: &str, judged: &[Judged<'_>]) -> Value {
         return json!({ "doneWhen": row, "result": "shown", "note": clip(&format!("passes now, and passed before: {}", label(holds))) });
     }
     json!({ "doneWhen": row, "result": "not_tried", "note": "No proof names this criterion." })
+}
+
+/// Without criteria in the description, the proofs name the rows: only those that show the change,
+/// are broken by it, or record a surface such as the terminal. A test that passed before and still passes
+/// says nothing about this change, and a project has hundreds.
+fn says_something(j: &Judged<'_>) -> bool {
+    match j.surface {
+        Surface::Unit => matches!(j.verdict, Verdict::Shown | Verdict::ShownByNewProof | Verdict::Broken),
+        _ => j.verdict != Verdict::NotRun,
+    }
 }
 
 /// How a person names a proof: the terminal recording by its tape, a test by its name.
@@ -84,9 +94,15 @@ mod tests {
     }
 
     #[test]
-    fn without_a_description_the_proofs_name_the_rows() {
-        let report = report(&Evidence::parse(EVIDENCE).unwrap(), "", None);
-        assert_eq!(report["criteria"].as_array().unwrap().len(), 2);
+    fn without_a_description_the_proofs_that_say_something_name_the_rows() {
+        let with_unchanged = EVIDENCE.replace(
+            "]}",
+            r#",{"id":"unit:t::old","surface":"unit","criterion":"An old test","side":"before","outcome":"passed"},
+               {"id":"unit:t::old","surface":"unit","criterion":"An old test","side":"after","outcome":"passed"}]}"#,
+        );
+        let report = report(&Evidence::parse(&with_unchanged).unwrap(), "", None);
+        let rows: Vec<&str> = report["criteria"].as_array().unwrap().iter().map(|c| c["doneWhen"].as_str().unwrap()).collect();
+        assert_eq!(rows, ["It never breaks", "A [linked](https://x.example) row works"]);
         assert!(report.get("film").is_none());
     }
 }
