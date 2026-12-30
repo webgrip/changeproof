@@ -6,7 +6,7 @@ use changeproof_core::config::Config;
 use changeproof_core::evidence::{Evidence, Proof, Side};
 use changeproof_core::{film, guard, ploeg, report};
 
-use crate::{compose, surfaces};
+use crate::{compose, served, surfaces};
 
 /// What `changeproof run` needs from the command line.
 #[derive(Debug)]
@@ -102,7 +102,10 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
         clock.lap(&format!("unit {side}"));
         proofs.extend(surfaces::cli(&config, tree, &after, &out)?);
         clock.lap(&format!("cli {side}"));
+        proofs.extend(served::served(&config, tree, &after, &out, &changed)?);
+        clock.lap(&format!("app {side}"));
     }
+    served::differences(&mut proofs, &out)?;
     let description = match &request.description {
         Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
         None => String::new(),
@@ -264,7 +267,13 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
 
 /// Makes `proof.mp4` and Ploeg's `report.json`, with the second at which each criterion is shown.
 fn finish_film(evidence: &Evidence, description: &str, about: &film::About, code: &[film::Excerpt], out: &Path) -> Result<()> {
-    let plan = film::plan(evidence, description, about, code);
+    let texts: std::collections::BTreeMap<String, String> = evidence
+        .proofs
+        .iter()
+        .filter_map(|p| p.media.as_ref().filter(|m| Path::new(m).extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))))
+        .filter_map(|m| Some((m.clone(), std::fs::read_to_string(out.join(m)).ok()?)))
+        .collect();
+    let plan = film::plan(evidence, description, about, code, &texts);
     let starts = compose::video(&plan, out)?;
     let made = out.join("proof.mp4").exists().then_some("proof.mp4");
     let mut for_ploeg = ploeg::report(evidence, description, made);

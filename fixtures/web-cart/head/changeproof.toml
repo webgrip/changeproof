@@ -1,0 +1,14 @@
+[app]
+build = "npm ci --no-audit --no-fund --loglevel=error"
+start = "npm start"
+ready = "http://localhost:3000/"
+
+[web]
+config = "playwright.config.mjs"
+prepare = "npx bddgen"
+from_head = ["proof"]
+
+[api]
+from_head = ["proof/api"]
+variables = { host = "http://localhost:3000" }
+proofs = [{ file = "proof/api/total.hurl", criterion = "The API totals every price" }]

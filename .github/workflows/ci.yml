@@ -44,6 +44,16 @@ jobs:
         with:
           version: v2.0.1
       - run: python3 -m pip install --user pytest==9.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npx --yes playwright@1.63.0 install --with-deps chromium
+      - name: Install Hurl
+        env:
+          HURL_VERSION: 7.1.0
+        run: |
+          curl -fsSL "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl-${HURL_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/hurl-${HURL_VERSION}-x86_64-unknown-linux-gnu/bin" >> "$GITHUB_PATH"
       - run: cargo test -p changeproof-cli --test e2e
         env:
           CHANGEPROOF_E2E: "1"

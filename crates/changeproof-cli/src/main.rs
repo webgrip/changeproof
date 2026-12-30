@@ -1,5 +1,6 @@
 mod compose;
 mod run;
+mod served;
 mod surfaces;
 
 use std::path::PathBuf;

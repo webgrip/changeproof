@@ -34,31 +34,46 @@ pub fn video(plan: &film::Plan, out: &Path) -> Result<Vec<(String, f64)>> {
         }
         match segment {
             film::Segment::Card { html, seconds } => {
-                let png = draw(&chrome, &pages, i, html, w, h)?;
+                let png = draw(&chrome, &pages, &format!("{i}"), &based(html, out), w, h)?;
                 command.args(["-loop", "1", "-framerate", "30", "-t", &format!("{seconds}")]).arg("-i").arg(&png);
                 let _ = write!(graph, "[{input}:v]scale={w}:{h},setsar=1,format=yuv420p,fps=30[s{i}];");
                 input += 1;
                 clock += seconds;
             }
-            film::Segment::Clip { media, bar_html, passed } => {
+            film::Segment::Clip { media, bar_html, passed, captions } => {
                 let frame = if *passed { "0x16a34a" } else { "0xdc2626" };
-                let png = draw(&chrome, &pages, i, bar_html, w, bar)?;
+                let png = draw(&chrome, &pages, &format!("{i}"), &based(bar_html, out), w, bar)?;
                 let clip = out.join(media);
                 command.args(["-loop", "1", "-framerate", "30"]).arg("-i").arg(&png);
                 command.arg("-i").arg(&clip);
-                let area = h - bar;
+                let cap = film::CAPTION;
+                let area = h - bar - cap;
                 let _ = write!(
                     graph,
                     "color=c=0x0f1115:s={w}x{h}:r=30[bg{i}];[{input}:v]scale={w}:{bar},setsar=1[b{i}];\
                      [{next}:v]fps=30,scale={cw}:{ch}:force_original_aspect_ratio=decrease,setsar=1,pad=iw+12:ih+12:6:6:color={frame}[c{i}];\
                      [bg{i}][b{i}]overlay=0:0:shortest=1[bb{i}];[bb{i}][c{i}]overlay=(W-w)/2:{bar}+({area}-h)/2:shortest=1,\
-                     tpad=stop_mode=clone:stop_duration={hold},format=yuv420p[s{i}];",
+                     tpad=stop_mode=clone:stop_duration={hold}[m{i}_0];",
                     next = input + 1,
                     cw = w - 92,
-                    ch = area - 52,
+                    ch = area - 36,
                     hold = film::HOLD,
                 );
                 input += 2;
+                for (k, caption) in captions.iter().enumerate() {
+                    let png = draw(&chrome, &pages, &format!("{i}-{k}"), &caption.html, w, cap)?;
+                    command.args(["-loop", "1", "-framerate", "30"]).arg("-i").arg(&png);
+                    let until = captions.get(k + 1).map_or(1.0e6, |c| c.start);
+                    let _ = write!(
+                        graph,
+                        "[m{i}_{k}][{input}:v]overlay=0:{y}:enable='between(t,{from:.2},{until:.2})':shortest=1[m{i}_{n}];",
+                        y = h - cap,
+                        from = caption.start,
+                        n = k + 1,
+                    );
+                    input += 1;
+                }
+                let _ = write!(graph, "[m{i}_{}]format=yuv420p[s{i}];", captions.len());
                 clock += duration(&clip)? + film::HOLD;
             }
         }
@@ -79,7 +94,7 @@ pub fn video(plan: &film::Plan, out: &Path) -> Result<Vec<(String, f64)>> {
 }
 
 /// Draws one page to a PNG of the given size.
-fn draw(chrome: &Path, dir: &Path, n: usize, html: &str, w: u32, h: u32) -> Result<PathBuf> {
+fn draw(chrome: &Path, dir: &Path, n: &str, html: &str, w: u32, h: u32) -> Result<PathBuf> {
     let page = dir.join(format!("{n}.html"));
     let png = dir.join(format!("{n}.png"));
     std::fs::write(&page, html)?;
@@ -94,6 +109,12 @@ fn draw(chrome: &Path, dir: &Path, n: usize, html: &str, w: u32, h: u32) -> Resu
         bail!("Chromium drew no card: {}", String::from_utf8_lossy(&output.stderr).trim());
     }
     Ok(png)
+}
+
+/// A page whose pictures are named from the package folder, as the plan names them.
+fn based(html: &str, out: &Path) -> String {
+    let root = std::fs::canonicalize(out).unwrap_or_else(|_| out.to_path_buf());
+    html.replacen("<head>", &format!("<head><base href=\"file://{}/\">", root.display()), 1)
 }
 
 /// The Chromium that draws the cards: `CHANGEPROOF_CHROME`, a browser on `PATH`, or a Playwright one.

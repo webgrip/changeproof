@@ -2,13 +2,13 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use changeproof_core::config::{Config, UnitSurface};
+use changeproof_core::config::Config;
 use changeproof_core::evidence::{Outcome, Proof, Side, Step, Surface};
 use changeproof_core::{glob, junit, tape};
 
 use crate::run::{Worktree, shell};
 
-fn side_name(side: Side) -> &'static str {
+pub fn side_name(side: Side) -> &'static str {
     match side {
         Side::Before => "before",
         Side::After => "after",
@@ -19,12 +19,12 @@ fn side_name(side: Side) -> &'static str {
 pub fn unit(config: &Config, tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<Vec<Proof>> {
     let Some(unit) = &config.unit else { return Ok(Vec::new()) };
     let cases = if tree.side == Side::Before {
-        take_from_head(unit, tree, head, changed)?;
+        take_from_head(&unit.from_head, tree, head, changed)?;
         let with_head = run_tests(unit, tree)?.unwrap_or_default();
         if junit::lost_suites(&with_head) {
             restore(tree)?;
             let own = run_tests(unit, tree)?.unwrap_or_default();
-            take_from_head(unit, tree, head, changed)?;
+            take_from_head(&unit.from_head, tree, head, changed)?;
             junit::before(with_head, own)
         } else {
             with_head
@@ -52,8 +52,8 @@ pub fn unit(config: &Config, tree: &Worktree, head: &Worktree, changed: &[String
 }
 
 /// Copies the merge request's proof files (`from_head`) into the base worktree.
-fn take_from_head(unit: &UnitSurface, tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<()> {
-    for entry in &unit.from_head {
+pub fn take_from_head(paths: &[String], tree: &Worktree, head: &Worktree, changed: &[String]) -> Result<()> {
+    for entry in paths {
         if glob::is_pattern(entry) {
             for path in changed.iter().filter(|p| glob::matches(entry, p) && head.path.join(p).is_file()) {
                 copy(&head.path.join(path), &tree.path.join(path)).with_context(|| format!("cannot take {path} from the head commit"))?;
@@ -73,7 +73,7 @@ fn restore(tree: &Worktree) -> Result<()> {
 }
 
 /// Runs the test command and reads its report; `None` when it wrote none.
-fn run_tests(unit: &UnitSurface, tree: &Worktree) -> Result<Option<Vec<junit::Case>>> {
+fn run_tests(unit: &changeproof_core::config::UnitSurface, tree: &Worktree) -> Result<Option<Vec<junit::Case>>> {
     let report = tree.path.join(&unit.report);
     std::fs::remove_file(&report).ok();
     shell(&tree.path, &unit.command)?;
@@ -170,7 +170,7 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-fn tail(text: &str) -> String {
+pub fn tail(text: &str) -> String {
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(5)..].join(" / ")
 }

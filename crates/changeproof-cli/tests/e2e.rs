@@ -2,7 +2,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/cli-total")
+    shop_or("cli-total")
+}
+
+fn shop_or(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
 fn tools_present() -> bool {
@@ -33,11 +37,15 @@ fn copy(from: &Path, to: &Path) {
 
 /// A repository with the fixture's bug as the base commit and its head on top.
 fn repository(head: &Path) -> tempfile::TempDir {
+    repository_of(&fixture(), head)
+}
+
+fn repository_of(fixture: &Path, head: &Path) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q", "-b", "main"]);
     git(dir.path(), &["config", "user.email", "fixture@example.test"]);
     git(dir.path(), &["config", "user.name", "Fixture"]);
-    copy(&fixture().join("base"), dir.path());
+    copy(&fixture.join("base"), dir.path());
     git(dir.path(), &["add", "-A"]);
     git(dir.path(), &["commit", "-q", "-m", "base"]);
     copy(head, dir.path());
@@ -47,13 +55,17 @@ fn repository(head: &Path) -> tempfile::TempDir {
 }
 
 fn run(repo: &Path, out: &Path) -> i32 {
+    run_with(repo, out, &fixture().join("description.md"))
+}
+
+fn run_with(repo: &Path, out: &Path, description: &Path) -> i32 {
     Command::new(env!("CARGO_BIN_EXE_changeproof"))
         .args(["run", "--base", "HEAD~1", "--repo"])
         .arg(repo)
         .arg("--out")
         .arg(out)
         .arg("--description")
-        .arg(fixture().join("description.md"))
+        .arg(description)
         .status()
         .unwrap()
         .code()
@@ -77,8 +89,11 @@ fn a_fix_is_shown_on_the_terminal_and_by_its_regression_test_and_the_evidence_re
     let (a, b) = (first.path().join("p"), second.path().join("p"));
 
     let report = read(&a.join("report.md"));
-    assert!(report.contains("| The total includes every price | command line | ✅ shown: failed before, passes now |"), "{report}");
-    assert!(report.contains("| The total includes every price | test | ✅ shown: failed before, passes now |"), "{report}");
+    assert!(
+        report.contains("| The total includes every price | command line | ✅ shown: failed before (the terminal never shows Total: 42.50), passes now |"),
+        "{report}"
+    );
+    assert!(report.contains("| The total includes every price | test | ✅ shown: failed before ("), "{report}");
     assert!(report.contains("1 other test passed before and still passes."), "{report}");
     assert!(report.contains("### Without proof\n\n- Totals print with two decimals"), "{report}");
     assert!(read(&a.join("before/cli/total.txt")).contains("Total: 30.00"));
@@ -105,4 +120,45 @@ fn a_fix_that_does_not_work_is_broken_and_fails_the_run() {
     assert!(report.contains("❌ broken: fails now"), "{report}");
     assert!(report.contains("the terminal never shows Total: 42.50"), "{report}");
     assert!(!out.path().join("p/proof.mp4").exists());
+}
+
+fn web_tools_present() -> bool {
+    let has = |tool: &str, arg: &str| Command::new(tool).arg(arg).output().is_ok_and(|o| o.status.success());
+    let all = has("npm", "--version") && has("hurl", "--version") && has("ffmpeg", "-version");
+    assert!(all || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but npm, hurl or ffmpeg is missing");
+    all
+}
+
+#[test]
+fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
+    if !web_tools_present() {
+        return;
+    }
+    let shop = shop_or("web-cart");
+    let repo = repository_of(&shop, &shop.join("head"));
+    let out = tempfile::tempdir().unwrap();
+    let package = out.path().join("p");
+    assert_eq!(run_with(repo.path(), &package, &shop.join("description.md")), 0);
+
+    let report = read(&package.join("report.md"));
+    for row in [
+        "| The cart total includes every item | screen | ✅ shown: failed before (Expected: \"€42.50\"; Received: \"€30.00\"",
+        "| The cart total includes every item | screen picture | ✅ changed: less than 0.1% of the screen changed |",
+        "| The API totals every price | HTTP API | ✅ shown: failed before (jsonpath \"$.total\" == 42.5, but got integer <30>), passes now |",
+        "| A single item costs what its price says | behaviour | ✅ shown: failed before (Expected: \"€12.50\"; Received: \"€0.00\"",
+    ] {
+        assert!(report.contains(row), "{row}\n{report}");
+    }
+    let evidence = read(&package.join("evidence.json"));
+    for step in ["Open the shop", "Given I open the shop", "Then the total is €12.50", "GET /api/total?prices=10,20,12.5 → 200"] {
+        assert!(evidence.contains(step), "{step}");
+    }
+    assert!(read(&package.join("before/api/total.txt")).contains("\"total\": 30"));
+    assert!(read(&package.join("after/api/total.txt")).contains("\"total\": 42.5"));
+    for picture in ["specs-the-cart-total-includes-every-item-changed.png", "specs-the-cart-total-includes-every-item-zoom-after.png"] {
+        assert!(package.join("after/web").join(picture).exists(), "{picture}");
+    }
+    let ploeg = read(&package.join("report.json"));
+    assert!(ploeg.contains("\"seconds\""), "{ploeg}");
+    assert!(package.join("proof.mp4").metadata().unwrap().len() > 100_000);
 }
