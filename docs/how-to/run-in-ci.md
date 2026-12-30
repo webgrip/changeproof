@@ -1,0 +1,75 @@
+# Run changeproof in CI
+
+Every pull or merge request gets one comment that is replaced on each push: the film, the screens that
+changed, and the verdict per acceptance criterion. The job fails when a proof is broken.
+
+## GitHub Actions
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  changeproof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx playwright install --with-deps chromium
+      - uses: webgrip/changeproof@v1
+```
+
+The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
+named `changeproof`, writes the report into the job summary and comments on the pull request. GitHub takes
+no uploads in comments, so the comment links to the artifact; screens show in the job summary's package.
+
+| Input | Default |
+| --- | --- |
+| `version` | `latest` |
+| `base`, `head` | the pull request's base and head |
+| `title`, `description` | the pull request's title and body |
+| `publish` | `true` |
+| `require-all` | `false`: a criterion without proof does not fail the job |
+| `token` | `github.token` |
+
+Install what your surfaces need before it: Node and a Playwright browser for `[web]`, Hurl for `[api]`,
+VHS for `[cli]`. ffmpeg and Chrome are on GitHub's Ubuntu runners.
+
+## GitLab CI
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v1/ci/changeproof.gitlab-ci.yml
+```
+
+The job runs on merge request pipelines in the Playwright image and keeps the package as an artifact.
+Give it a `GITLAB_TOKEN` variable (masked, a project access token with `api`) to comment: GitLab plays the
+uploaded film inside the note, with the before and after screens below it.
+
+## Forgejo Actions
+
+Use the GitHub action by its full address, and publish with the Forgejo forge so the film and screens are
+attached to the comment:
+
+```yaml
+      - uses: https://github.com/webgrip/changeproof@v1
+        with:
+          publish: "false"
+      - run: changeproof publish "$RUNNER_TEMP/changeproof" --forge forgejo --repo "$GITHUB_REPOSITORY" --number "${{ github.event.pull_request.number }}"
+        env:
+          CHANGEPROOF_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+```
+
+## Anywhere else
+
+```sh
+changeproof run --base "$BASE" --description mr.md --title "$TITLE" --out proof
+changeproof publish proof --forge gitlab --repo group/project --number 42
+```
+
+`publish` guards the package again before anything leaves the machine and exits 2 when it refuses.

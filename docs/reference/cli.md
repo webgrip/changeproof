@@ -67,3 +67,21 @@ changeproof guard FILE... [--deny TEXT]...
 ```
 
 Scans files for credentials and denylisted text. Exit 1 on a finding, with each finding on stderr.
+
+## publish
+
+```sh
+changeproof publish PACKAGE --forge github|gitlab|forgejo --repo OWNER/NAME --number N [--api URL] [--film-url URL] [--deny TEXT]
+```
+
+Puts the package on the pull or merge request as one comment and replaces it on the next run; a comment
+is changeproof's when it starts with `<!-- changeproof -->`. GitLab and Forgejo get the film and the
+zoomed before and after screens as uploads; GitHub takes none, so `--film-url` links to where the film is.
+The token comes from `CHANGEPROOF_TOKEN`, or `GITHUB_TOKEN`, `GITLAB_TOKEN` or `FORGEJO_TOKEN`. The API
+defaults to GitHub's and GitLab's, or `CI_API_V4_URL` in a GitLab job; Forgejo needs `--api`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the comment is written |
+| 1 | the forge refused or could not be reached; the message says why |
+| 2 | the guard refused the package, and nothing was sent |

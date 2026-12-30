@@ -17,6 +17,7 @@ nav:
   - How-to:
       - Prove a command-line change: how-to/prove-a-cli-change.md
       - Prove a web change: how-to/prove-a-web-change.md
+      - Run it in CI: how-to/run-in-ci.md
       - Try it on an existing merge request: how-to/try-on-an-existing-merge-request.md
       - Contribute: how-to/contribute.md
   - Research:
