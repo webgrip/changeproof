@@ -3,11 +3,12 @@
 ## changeproof run
 
 ```sh
-changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--require-all]
+changeproof run --base origin/main [--head HEAD] [--repo .] [--out DIR] [--description mr.md] [--config FILE] [--require-all]
 ```
 
 Checks out base and head in two worktrees, runs every proof in `changeproof.toml` against both, and writes
-the package to `.changeproof/<head>/` (or `--out`).
+the package to `.changeproof/<head>/` (or `--out`). `--config` uses a `changeproof.toml` from outside the
+repository, to try a merge request as it is. The time per phase is printed and kept in the manifest.
 
 | Exit | Means |
 | --- | --- |
@@ -24,16 +25,17 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | File | What |
 | --- | --- |
 | `report.md` | the merge request comment |
+| `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, so Ploeg reads it as its change proof |
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
 | `proof.mp4` | every shown terminal proof, before then after; only when one is shown |
 | `before/cli/<tape>.mp4`, `after/cli/<tape>.mp4` | each side's recording |
 | `before/cli/<tape>.txt`, `after/cli/<tape>.txt` | the screen text VHS wrote, which the expectations are judged on |
-| `manifest.json` | the commit pair, the tool versions and a hash of every file |
+| `manifest.json` | the commit pair, the tool versions, a hash of every file and the seconds per phase |
 
 ## What repeats
 
-Two runs of one commit pair give the same `evidence.json`, `report.md` and screen text; the end-to-end test
-checks this. The recordings differ in their bytes, because VHS captures the screen in real time; their
+Two runs of one commit pair give the same `evidence.json`, `report.md` and `report.json`; the end-to-end test
+checks this. Output that changes by itself, such as a test runner's duration, needs a `[cli] mask`. The recordings differ in their bytes, because VHS captures the screen in real time; their
 hashes in `manifest.json` show it.
 
 ## changeproof report

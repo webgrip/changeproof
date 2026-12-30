@@ -8,6 +8,8 @@ tests: before, after, and the proof of each acceptance criterion.
 | [Plan](plan.md) | what it makes, which surfaces, the milestones and open questions |
 | [Architecture](concepts/architecture.md) | crates, the adapter contract, verdicts, composition |
 | [Prove a command-line change](how-to/prove-a-cli-change.md) | a tape and a regression test, start to finish |
+| [Try it on an existing merge request](how-to/try-on-an-existing-merge-request.md) | `--config`, without changing the merge request |
+| [Trial on ploeg#719](research/2026-12-30-trial-on-ploeg-pr-719.md) | a real merge request, the benchmark, what it found |
 | [changeproof.toml](reference/proof-config.md) | the configuration a project adds |
 | [Command line](reference/cli.md) | `run`, `report`, `guard`, exit codes and the package |
 | [Contribute](how-to/contribute.md) | tasks, gates, commits |

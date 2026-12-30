@@ -116,7 +116,7 @@ Each one ends with something a person can use, and its own proof.
 | M2 | Web surface: Playwright adapter, two worktrees, seeded data, frozen clock | the web fixture gives a video with ticks; the determinism check passes |
 | M3 | Publishing: one comment on Forgejo, then GitLab and GitHub; a reusable workflow | a merge request in a test repository on Forgejo gets the comment, updated on a second push |
 | M4 | HTTP API with Hurl, visual with odiff, behaviour with Gherkin | each surface has a fixture and a golden |
-| M5 | Ploeg: Ploeg's agents write proofs and Ploeg asks changeproof for the package | an agent-opened merge request carries a package |
+| M5 | Ploeg: Ploeg's agents write proofs and Ploeg asks changeproof for the package | an agent-opened merge request carries a package; `report.json` already follows Ploeg's `change-proof.v1` contract |
 | M6 | Optional: local voice (Kokoro or Piper, cached), architecture diagrams from LikeC4, release reels | each behind a flag, off by default |
 
 ## Not doing

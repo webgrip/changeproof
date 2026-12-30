@@ -16,9 +16,11 @@ nav:
       - Command line: reference/cli.md
   - How-to:
       - Prove a command-line change: how-to/prove-a-cli-change.md
+      - Try it on an existing merge request: how-to/try-on-an-existing-merge-request.md
       - Contribute: how-to/contribute.md
   - Research:
       - "Prior art (2026-12-30)": research/2026-12-30-mr-video-proof-landscape.md
+      - "Trial on ploeg#719 (2026-12-30)": research/2026-12-30-trial-on-ploeg-pr-719.md
   - Decisions:
       - Index: adrs/README.md
       - "0001 The merge request's own tests are the script": adrs/0001-the-merge-requests-own-tests-are-the-script.md

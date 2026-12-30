@@ -8,6 +8,7 @@ the run instead of being ignored.
 ```toml
 [cli]
 build = "cargo build --release"     # optional: run in each side's worktree before its tapes
+mask = ['\d+\.\d+s']                # optional: output that changes on every run, such as a duration
 proofs = [
   { tape = "proof/cli/total.tape", criterion = "The total includes every price" },
 ]
@@ -26,9 +27,10 @@ deny = ["@real-customer.example"]   # text that must never appear in the package
 | --- | --- |
 | `cli.proofs[].tape` | a VHS tape in the head commit; it runs against both sides |
 | `cli.proofs[].criterion` | the acceptance criterion the tape proves, in the merge request's words |
+| `cli.mask` | patterns blanked in the screen before two runs are compared, for output such as durations or dates |
 | `unit.command` | the project's own test command; its exit code is ignored, the report counts |
-| `unit.from_head` | files or folders the merge request adds or changes for its proof, such as tests; copying them into the base worktree makes a new regression test run against the old code, where it must fail |
-| `unit.criteria` | a test's id (`classname::name`) to its criterion; without it, the test's name is read as the criterion |
+| `unit.from_head` | paths, or patterns such as `**/*_test.go` over the files the merge request changes, taken into the base worktree, so a new regression test also runs against the old code, where it must fail |
+| `unit.criteria` | a test's id (`classname::name`) to its criterion; a subtest (`Name/case`) proves what its parent proves; without a mapping, the test's name is read as the criterion |
 | `guard.deny` | compared without case against every text in the package |
 
 ## Later milestones
@@ -38,6 +40,8 @@ and seed a side) and `[publish]` (the forge) are planned; see the [plan](../plan
 
 ## Acceptance criteria
 
-`--description` gives changeproof the merge request's description. Every list item under a heading named
-`Acceptance criteria`, `Done when` or `Acceptatiecriteria` is a criterion. A proof matches a criterion when
-its criterion is the same text, after trimming; a criterion without a match is listed as without proof.
+`--description` gives changeproof the merge request's description. A criterion is every list item under a
+heading named `Acceptance criteria`, `Done when` or `Acceptatiecriteria`, and the first cell of every row of
+a table whose first column has one of those names. A proof matches a criterion when the words are the
+same; markup, case, spacing and a link's address do not count. A criterion without a match is listed as
+without proof.
