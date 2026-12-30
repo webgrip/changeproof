@@ -8,8 +8,8 @@ fn fixture() -> PathBuf {
 fn tools_present() -> bool {
     let has = |tool: &str, arg: &str| Command::new(tool).arg(arg).output().is_ok_and(|o| o.status.success());
     let pytest = Command::new("python3").args(["-m", "pytest", "--version"]).output().is_ok_and(|o| o.status.success());
-    let all = has("vhs", "--version") && has("ttyd", "--version") && has("ffmpeg", "-version") && pytest;
-    assert!(all || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but vhs, ttyd, ffmpeg or pytest is missing");
+    let all = has("vhs", "--version") && has("ffmpeg", "-version") && pytest;
+    assert!(all || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but vhs, ffmpeg or pytest is missing");
     all
 }
 

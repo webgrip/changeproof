@@ -16,7 +16,7 @@ the package to `.changeproof/<head>/` (or `--out`).
 | 2 | the guard refused the package: it shows a secret or denylisted text |
 | 3 | a criterion has no proof, and `--require-all` is set |
 
-Needs on the machine: git; for `[cli]` VHS with ttyd and ffmpeg (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
+Needs on the machine: git; for `[cli]` VHS 2 and ffmpeg (`CHANGEPROOF_VHS` and `CHANGEPROOF_FFMPEG`
 point at other binaries); for `[unit]` whatever the project's test command needs.
 
 ## The package
