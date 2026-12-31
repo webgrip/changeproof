@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.5.0
+      - uses: webgrip/changeproof@v2.5.1
 ```
 
 The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.5.0
+      - uses: webgrip/changeproof@v2.5.1
         id: film
         with:
           publish: "false"
@@ -72,12 +72,15 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@v2.5.0
+      - uses: webgrip/changeproof/comment@v2.5.1
         with:
           film-url: ${{ needs.film.outputs.film-url }}
           page-url: ${{ needs.film.outputs.page-url }}
           media-branch: changeproof-pictures
 ```
+
+A new test exists only on the new code. Name its folder in [`from_head`](../reference/proof-config.md) in
+`changeproof.toml`, so it runs on the old code as well; without that the card has nothing to show under Before.
 
 Set `place: description` to put the card on top of the pull request's description instead of in a comment.
 
@@ -110,7 +113,7 @@ Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.5.0/ci/changeproof.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.5.1/ci/changeproof.gitlab-ci.yml
 ```
 
 The job runs on merge request pipelines in the Playwright image and keeps the package as an artifact.
@@ -123,7 +126,7 @@ Use the GitHub action by its full address, and publish with the Forgejo forge so
 attached to the comment:
 
 ```yaml
-      - uses: https://github.com/webgrip/changeproof@v2.5.0
+      - uses: https://github.com/webgrip/changeproof@v2.5.1
         with:
           publish: "false"
       - run: changeproof publish "$RUNNER_TEMP/changeproof" --forge forgejo --repo "$GITHUB_REPOSITORY" --number "${{ github.event.pull_request.number }}"

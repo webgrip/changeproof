@@ -50,6 +50,7 @@ fn old(words: Words, judged: &Judged<'_>) -> String {
     match judged.before {
         Some(b) if b.outcome == Outcome::Failed => format!("❌ {}", failure(words, b)),
         Some(b) if b.outcome == Outcome::Passed && judged.surface != Surface::Visual => words.pick("✅ worked", "✅ werkte").to_owned(),
+        None => words.pick("⚪ this test did not run here", "⚪ deze test draaide hier niet").to_owned(),
         _ => String::new(),
     }
 }
@@ -88,14 +89,14 @@ mod tests {
       {"id":"2","surface":"web","criterion":"The form is empty again","side":"before","outcome":"passed"},
       {"id":"2","surface":"web","criterion":"The form is empty again","side":"after","outcome":"passed"},
       {"id":"3","surface":"unit","criterion":"Old links work","side":"before","outcome":"passed"},
-      {"id":"3","surface":"unit","criterion":"Old links work","side":"after","outcome":"failed","detail":"got 404"}]}"#;
+      {"id":"3","surface":"unit","criterion":"Old links work","side":"after","outcome":"failed","detail":"got 404"},
+      {"id":"4","surface":"web","criterion":"A new test","side":"after","outcome":"passed"}]}"#;
 
     #[test]
     fn a_card_says_per_criterion_what_the_old_and_the_new_code_did() {
         let evidence = Evidence::parse(EVIDENCE).unwrap();
         let about = About { title: "Keep a note".into(), why: "A note was lost.".into(), ticket: String::new() };
-        let description =
-            "## Done when\n\n- A note outlives a refresh\n- The form is empty again\n- Old links work\n- Nobody looked at this\n";
+        let description = "## Done when\n\n- A note outlives a refresh\n- The form is empty again\n- Old links work\n- A new test\n- Nobody looked at this\n";
         let card = render(&evidence, &about, description, Language::En).unwrap();
         assert!(card.starts_with(MARKER), "{card}");
         for part in [
@@ -103,6 +104,7 @@ mod tests {
             "| A note outlives a refresh | ❌ “Hi \\| you” should be here, but it is empty | ✅ The text is still there |",
             "| The form is empty again | ✅ worked | ✅ still works |",
             "| Old links work | ✅ worked | ❌ Got 404 |",
+            "| A new test | ⚪ this test did not run here | ✅ works |",
             "| Nobody looked at this |  | ⚪ no proof |",
         ] {
             assert!(card.contains(part), "{part}\n{card}");
