@@ -94,7 +94,7 @@ a job between the two above can publish it at an address of its own per pull req
           mkdir site
           cp package/proof.html site/index.html
           cp package/proof.mp4 site/film.mp4
-          printf 'name = "my-changes"\ncompatibility_date = "2026-12-01"\nworkers_dev = false\npreview_urls = true\n[assets]\ndirectory = "site"\n' > wrangler.toml
+          printf 'name = "my-changes"\ncompatibility_date = "2026-12-01"\nworkers_dev = false\npreview_urls = true\n[assets]\ndirectory = "site"\n[previews]\n' > wrangler.toml
           npx wrangler@4.156.2 preview --name "pr-${{ github.event.pull_request.number }}" --json
 ```
 
