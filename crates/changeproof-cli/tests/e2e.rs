@@ -1,5 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+static SHOP_PORT: Mutex<()> = Mutex::new(());
+
+/// The shop listens on one fixed port, so only one test at a time may start it.
+fn shop_port() -> MutexGuard<'static, ()> {
+    SHOP_PORT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn fixture() -> PathBuf {
     shop_or("cli-total")
@@ -139,6 +147,7 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     if !web_tools_present(&[("npm", "--version"), ("hurl", "--version"), ("ffmpeg", "-version")]) {
         return;
     }
+    let _port = shop_port();
     let shop = shop_or("web-cart");
     let repo = repository_of(&shop, &shop.join("head"));
     let out = tempfile::tempdir().unwrap();
@@ -186,6 +195,7 @@ fn a_screen_is_compared_after_its_fades_are_over_and_a_package_is_drawn_again_fr
     if !web_tools_present(&[("npm", "--version"), ("ffmpeg", "-version")]) {
         return;
     }
+    let _port = shop_port();
     let shop = shop_or("web-cart");
     let head = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(head.path().join("proof/web")).unwrap();
