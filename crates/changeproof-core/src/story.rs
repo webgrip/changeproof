@@ -166,6 +166,14 @@ pub fn replay_path(media: &str) -> Option<String> {
 }
 
 impl Story {
+    /// The second at which one still says the most: old next to new, else the first criterion on the new code.
+    #[must_use]
+    pub fn telling(&self) -> Option<f64> {
+        let contrast = self.scenes.iter().find(|s| matches!(s.what, What::Contrast(_)));
+        let proof = || self.scenes.iter().find(|s| matches!(&s.what, What::Take(t) if t.side == Side::After));
+        contrast.or_else(proof).map(|s| s.start + s.seconds - 0.2)
+    }
+
     /// Every sentence once, in the order the film says them.
     #[must_use]
     pub fn sentences(&self) -> Vec<String> {
@@ -259,7 +267,7 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
     })
 }
 
-fn criteria_of(evidence: &Evidence, description: &str) -> Vec<Criterion> {
+pub(crate) fn criteria_of(evidence: &Evidence, description: &str) -> Vec<Criterion> {
     let report = ploeg::report(evidence, description, None);
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     report["criteria"]
@@ -563,12 +571,12 @@ fn short_value(value: &Value) -> String {
 
 /// The sentences changeproof adds. Criteria, steps and the problem stay as the author wrote them.
 #[derive(Clone, Copy)]
-struct Words {
-    language: Language,
+pub(crate) struct Words {
+    pub(crate) language: Language,
 }
 
 impl Words {
-    fn pick<'a>(self, en: &'a str, nl: &'a str) -> &'a str {
+    pub(crate) fn pick<'a>(self, en: &'a str, nl: &'a str) -> &'a str {
         match self.language {
             Language::En => en,
             Language::Nl => nl,
@@ -645,7 +653,7 @@ impl Words {
         }
     }
 
-    fn shown(self, shown: usize, all: usize) -> String {
+    pub(crate) fn shown(self, shown: usize, all: usize) -> String {
         match self.language {
             Language::En => format!("{shown} of {all} shown working"),
             Language::Nl => format!("{shown} van {all} gezien"),
@@ -660,7 +668,7 @@ impl Words {
     }
 
     /// The failure as a sentence.
-    fn failure(self, detail: &str) -> String {
+    pub(crate) fn failure(self, detail: &str) -> String {
         if detail == "expected “visible”, the page showed “hidden”" {
             return self
                 .pick("It should be on the screen, but it is not", "Het hoort op het scherm te staan, maar staat er niet")
@@ -816,6 +824,7 @@ mod tests {
         let What::Contrast(contrast) = &story.scenes[1].what else { panic!("no contrast") };
         assert_eq!((contrast.was.as_str(), contrast.now.as_str()), ("Expected “1”, the page showed “2”", "There is one order"));
         assert_eq!(story.starts(), [(CRITERION.to_owned(), story.scenes[4].start)]);
+        assert_eq!(story.telling(), Some(story.scenes[1].start + story.scenes[1].seconds - 0.2));
     }
 
     #[test]

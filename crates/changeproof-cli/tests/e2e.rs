@@ -172,6 +172,11 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     for picture in ["specs-the-cart-total-includes-every-item-changed.png", "specs-the-cart-total-includes-every-item-zoom-after.png"] {
         assert!(package.join("after/web").join(picture).exists(), "{picture}");
     }
+    assert!(
+        read(&package.join("card.md"))
+            .contains("| The cart total includes every item | ❌ Expected “€42.50”, the page showed “€30.00” | ✅ The total is €42.50 |")
+    );
+    assert!(package.join("card.png").exists());
     let ploeg = read(&package.join("report.json"));
     assert!(ploeg.contains("\"seconds\""), "{ploeg}");
     assert!(package.join("proof.mp4").metadata().unwrap().len() > 100_000);

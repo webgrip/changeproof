@@ -21,7 +21,8 @@ changeproof:
     - git fetch --quiet origin "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
     - code=0
     - changeproof run --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA" --description /tmp/description.md --title "$CI_MERGE_REQUEST_TITLE" --out changeproof || code=$?
-    - if [ "$code" != 2 ] && [ -n "${GITLAB_TOKEN:-}" ]; then changeproof publish changeproof --forge gitlab --repo "$CI_PROJECT_ID" --number "$CI_MERGE_REQUEST_IID"; fi
+    - page=""; if [ -f changeproof/proof.html ]; then page="--page-url $CI_JOB_URL/artifacts/file/changeproof/proof.html"; fi
+    - if [ "$code" != 2 ] && [ -n "${GITLAB_TOKEN:-}" ]; then changeproof publish changeproof --forge gitlab --repo "$CI_PROJECT_ID" --number "$CI_MERGE_REQUEST_IID" $page; fi
     - exit "$code"
   artifacts:
     when: always

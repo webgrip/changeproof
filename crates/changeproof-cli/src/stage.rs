@@ -95,6 +95,12 @@ pub fn make(first: &Story, from: &Sources<'_>, evidence: &changeproof_core::evid
     let count = paint(&page, &frames, story.seconds)?;
     encode(&frames, sound.as_deref(), &out.join("proof.mp4"))?;
     sheet(&story, &frames, count, &out.join("film-sheet.png"))?;
+    if let Some(at) = story.telling() {
+        let still = frames.join(format!("{:05}.jpg", frame_at(at).min(count - 1)));
+        let mut command = compose::ffmpeg();
+        command.arg("-i").arg(still).args(["-vf", "scale=1280:-1,format=rgb24", "-frames:v", "1"]).arg(out.join("card.png"));
+        compose::run(command, "make the picture of the card")?;
+    }
     std::fs::remove_dir_all(&frames).ok();
     if story.seconds > TOO_LONG {
         eprintln!("the film takes {:.0} s; a reviewer watches about {TOO_LONG:.0} s: give fewer criteria a recording", story.seconds);

@@ -35,6 +35,7 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
 | `proof.html` | the page to operate, one file without network: play or step through the change, open a request, put the old and the new run next to each other ([ADR-0014](../adrs/0014-one-replay-draws-the-page-and-the-film.md)); only when a browser test has a replay |
 | `proof.mp4` | the film, 1920×1080, drawn from that page: the problem, the old and the new screen next to each other where they differ, its cause in the requests, the code, each criterion on the new code, the pattern when a rule knows it, the result. Without a replay it is cut from the recordings with ffmpeg; only when a recording shows a change |
+| `card.md`, `card.png` | the comment for the merge request and its picture, a still of the film with old next to new; the picture only when a browser test has a replay |
 | `film-sheet.png` | one still of every part of the film as it ends, to check the film without playing it |
 | `story.json` | the scenes of the film with their words and times |
 | `film.json` | the title, the why, the code excerpts and the film's settings, so `compose` can draw it again |
@@ -78,12 +79,16 @@ Scans files for credentials and denylisted text. Exit 1 on a finding, with each 
 ## publish
 
 ```sh
-changeproof publish PACKAGE --forge github|gitlab|forgejo --repo OWNER/NAME --number N [--api URL] [--film-url URL] [--deny TEXT]
+changeproof publish PACKAGE --forge github|gitlab|forgejo --repo OWNER/NAME --number N [--api URL] [--film-url URL] [--page-url URL] [--media-branch NAME] [--deny TEXT]
 ```
 
 Puts the package on the pull or merge request as one comment and replaces it on the next run; a comment
-is changeproof's when it starts with `<!-- changeproof -->`. GitLab and Forgejo get the film and the
-zoomed before and after screens as uploads; GitHub takes none, so `--film-url` links to where the film is.
+is changeproof's when it starts with `<!-- changeproof -->`. The comment is `card.md`: how many criteria were
+shown working, `card.png`, the film, a link to the page, and per criterion what the old and the new code did.
+`report.md` is folded below it. GitLab and Forgejo get the picture and the film as uploads, or the zoomed
+before and after screens when there is no picture. GitHub's API takes no uploads for comments: `--film-url` links to
+where the film is, and `--media-branch` commits the picture to a branch that shares no history with the code.
+`--page-url` links to where `proof.html` is served.
 The token comes from `CHANGEPROOF_TOKEN`, or `GITHUB_TOKEN`, `GITLAB_TOKEN` or `FORGEJO_TOKEN`. The API
 defaults to GitHub's and GitLab's, or `CI_API_V4_URL` in a GitLab job; Forgejo needs `--api`.
 

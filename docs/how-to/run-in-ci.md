@@ -1,7 +1,7 @@
 # Run changeproof in CI
 
-Every pull or merge request gets one comment that is replaced on each push: the film, the screens that
-changed, and the verdict per acceptance criterion. The job fails when a proof is broken.
+Every pull or merge request gets one comment that is replaced on each push: a picture of old next to new, the
+film, a link to the page to operate, and per acceptance criterion what the old and the new code did. The job fails when a proof is broken.
 
 ## GitHub Actions
 
@@ -25,8 +25,12 @@ jobs:
 ```
 
 The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
-named `changeproof`, writes the report into the job summary and comments on the pull request. GitHub takes
-no uploads in comments, so the comment links to the artifact; screens show in the job summary's package.
+named `changeproof`, writes the report into the job summary and comments on the pull request. GitHub's API takes
+no uploads for comments, so the comment links to the artifact with the film and to the page.
+
+To show the picture inside the comment, set `media-branch: changeproof-pictures` and give the job
+`contents: write`. The picture is committed to that branch, which shares no history with the code. Not tried
+yet: whether GitHub shows the picture in a private repository, and runs the page's scripts from an artifact.
 
 | Input | Default |
 | --- | --- |
@@ -34,6 +38,7 @@ no uploads in comments, so the comment links to the artifact; screens show in th
 | `base`, `head` | the pull request's base and head |
 | `title`, `description` | the pull request's title and body |
 | `publish` | `true` |
+| `media-branch` | empty: no picture in the comment |
 | `require-all` | `false`: a criterion without proof does not fail the job |
 | `token` | `github.token` |
 

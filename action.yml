@@ -22,6 +22,9 @@ inputs:
   publish:
     description: Put the film and report on the pull request as one comment.
     default: "true"
+  media-branch:
+    description: The branch that keeps the pictures of the comments, such as changeproof-pictures. Needs contents write. Empty leaves the picture out.
+    default: ""
   require-all:
     description: Fail when a criterion has no proof.
     default: "false"
@@ -69,6 +72,7 @@ runs:
         code=$?
         case "$code" in 0) result=proven ;; 1) result=broken ;; 2) result=refused ;; 3) result=without-proof ;; *) result=error ;; esac
         { echo "package=$out"; echo "result=$result"; echo "code=$code"; } >> "$GITHUB_OUTPUT"
+        if [ -f "$out/proof.html" ]; then echo "page=true" >> "$GITHUB_OUTPUT"; fi
         if [ -f "$out/report.md" ]; then cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
     - name: Keep the package
       id: upload
@@ -78,6 +82,15 @@ runs:
         name: changeproof
         path: ${{ steps.run.outputs.package }}
         retention-days: 30
+    - name: Keep the page to operate
+      id: page
+      if: always() && steps.upload.outcome == 'success' && steps.run.outputs.page == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: ${{ steps.run.outputs.package }}/proof.html
+        archive: false
+        overwrite: true
+        retention-days: 30
     - name: Comment on the pull request
       if: inputs.publish == 'true' && github.event.pull_request.number && steps.run.outputs.result != 'refused' && steps.run.outputs.result != 'error'
       shell: bash
@@ -85,7 +98,9 @@ runs:
         CHANGEPROOF_TOKEN: ${{ inputs.token }}
         NUMBER: ${{ github.event.pull_request.number }}
         FILM: ${{ steps.upload.outputs.artifact-url }}
-      run: changeproof publish "${{ steps.run.outputs.package }}" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"}
+        PAGE: ${{ steps.page.outputs.artifact-url }}
+        MEDIA_BRANCH: ${{ inputs.media-branch }}
+      run: changeproof publish "${{ steps.run.outputs.package }}" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"} ${PAGE:+--page-url "$PAGE"} ${MEDIA_BRANCH:+--media-branch "$MEDIA_BRANCH"}
     - name: Fail when a proof is broken
       if: steps.run.outputs.code != '0'
       shell: bash

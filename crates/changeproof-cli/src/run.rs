@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use changeproof_core::config::{Config, Film};
 use changeproof_core::evidence::{Evidence, Proof, Side};
 use changeproof_core::story::{self, Sources};
-use changeproof_core::{film, guard, ploeg, report};
+use changeproof_core::{card, film, guard, ploeg, report};
 
 use crate::{compose, served, stage, surfaces};
 
@@ -295,7 +295,7 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
         serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": saved["code"], "film": settings }))? + "\n",
     )?;
     let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
-    for made in ["proof.mp4", "proof.html", "story.json", "film-sheet.png"] {
+    for made in ["proof.mp4", "proof.html", "story.json", "film-sheet.png", "card.png", "card.md"] {
         std::fs::remove_file(out.join(made)).ok();
     }
     std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;
@@ -345,6 +345,9 @@ fn finish_film(
                 row["seconds"] = serde_json::json!(at);
             }
         }
+    }
+    if let Some(card) = card::render(evidence, about, description, settings.language) {
+        std::fs::write(out.join("card.md"), card)?;
     }
     std::fs::write(out.join("report.json"), serde_json::to_string_pretty(&for_ploeg)? + "\n")?;
     Ok(())

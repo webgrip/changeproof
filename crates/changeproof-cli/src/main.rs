@@ -105,6 +105,12 @@ enum Command {
         /// Where the film is served, for a forge that takes no uploads (GitHub).
         #[arg(long)]
         film_url: Option<String>,
+        /// Where the page a reviewer operates is served.
+        #[arg(long)]
+        page_url: Option<String>,
+        /// On GitHub, the branch that keeps the pictures of the comments; the token must be able to write to it.
+        #[arg(long)]
+        media_branch: Option<String>,
         /// Text that must never appear. Repeat for more.
         #[arg(long)]
         deny: Vec<String>,
@@ -147,7 +153,7 @@ fn main() -> Result<ExitCode> {
             println!("{}", out.display());
             Ok(ExitCode::SUCCESS)
         }
-        Command::Publish { package, forge, repo, number, api, film_url, deny } => {
+        Command::Publish { package, forge, repo, number, api, film_url, page_url, media_branch, deny } => {
             let findings = run::scan(&package, &deny)?;
             if !findings.is_empty() {
                 for f in &findings {
@@ -159,7 +165,7 @@ fn main() -> Result<ExitCode> {
                 Some(api) => api,
                 None => publish::default_api(forge)?,
             };
-            let target = publish::Target { forge, api, repo, number, token: publish::token(forge)?, film_url };
+            let target = publish::Target { forge, api, repo, number, token: publish::token(forge)?, film_url, page_url, media_branch };
             let id = publish::publish(&package, &target)?;
             println!("comment {id}");
             Ok(ExitCode::SUCCESS)

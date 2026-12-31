@@ -92,6 +92,16 @@ fn answer(method: &str, path: &str, body: &str, comments: &Mutex<Vec<(u64, Strin
         let name = body.split("filename=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("file");
         return json!({ "browser_download_url": format!("{address}/attachments/{name}") });
     }
+    if let Some((_, object)) = route.split_once("/git/") {
+        return match object {
+            "matching-refs/heads/pictures" => {
+                json!([{ "ref": "refs/heads/pictures-of-old", "object": { "sha": "wrong" } }, { "ref": "refs/heads/pictures", "object": { "sha": "last" } }])
+            }
+            _ if object.starts_with("matching-refs/") => json!([]),
+            "commits/last" => json!({ "tree": { "sha": "last-tree" } }),
+            _ => json!({ "sha": format!("new-{object}") }),
+        };
+    }
     match method {
         "GET" => Value::Array(comments.iter().map(|(id, b)| json!({ "id": id, "body": b })).collect()),
         "POST" => {
@@ -135,6 +145,7 @@ fn publish(package: &Path, forge: &str, api: &str, repo: &str, extra: &[&str]) -
         .args(["--forge", forge, "--api", api, "--repo", repo, "--number", "7"])
         .args(extra)
         .env("CHANGEPROOF_TOKEN", "test-token")
+        .env_remove("GITHUB_SERVER_URL")
         .output()
         .unwrap();
     (output.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
@@ -188,6 +199,31 @@ fn on_github_the_film_is_a_link_and_nothing_is_uploaded() {
     assert!(comments[0].1.contains("▶ [Watch the film of this change](https://example.test/run/1)"), "{comments:?}");
     assert!(!comments[0].1.contains("old"));
     assert!(forge.seen().iter().all(|s| !s.path.contains("assets") && !s.path.contains("uploads")));
+}
+
+#[test]
+fn on_github_the_card_shows_a_picture_kept_on_its_own_branch() {
+    for (branch, parents, base, moves) in [
+        ("fresh", "\"parents\":[]", false, ("POST", "/repos/webgrip/shop/git/refs")),
+        ("pictures", "\"parents\":[\"last\"]", true, ("PATCH", "/repos/webgrip/shop/git/refs/heads/pictures")),
+    ] {
+        let forge = Forge::start(&[]);
+        let package = package();
+        std::fs::write(package.path().join("card.png"), b"png").unwrap();
+        std::fs::write(package.path().join("card.md"), "<!-- changeproof -->\n## 1 of 1 shown working\n\nWhy.\n").unwrap();
+        let extra = ["--media-branch", branch, "--page-url", "https://example.test/page"];
+        let (code, said) = publish(package.path(), "github", &forge.address, "webgrip/shop", &extra);
+        assert_eq!(code, 0, "{said}");
+        let comment = &forge.comments()[0].1;
+        assert!(comment.starts_with("<!-- changeproof -->\n## 1 of 1 shown working\n\n![The change, before and now](https://github.com/webgrip/shop/raw/new-commits/7/card.png)\n\n[Try it yourself](https://example.test/page)\n"), "{comment}");
+        let seen = forge.seen();
+        let sent = |method: &str, path: &str| {
+            seen.iter().find(|s| s.method == method && s.path == path).unwrap_or_else(|| panic!("{method} {path}: {seen:?}")).body.clone()
+        };
+        assert!(sent("POST", "/repos/webgrip/shop/git/commits").contains(parents));
+        assert_eq!(sent("POST", "/repos/webgrip/shop/git/trees").contains("\"base_tree\":\"last-tree\""), base);
+        assert!(sent(moves.0, moves.1).contains("\"sha\":\"new-commits\""));
+    }
 }
 
 #[test]

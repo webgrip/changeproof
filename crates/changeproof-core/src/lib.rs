@@ -1,6 +1,7 @@
 //! The part of changeproof that decides: what the evidence says, which criteria it proves, and whether the
 //! package may leave CI. Nothing here runs a tool or touches the network.
 
+pub mod card;
 pub mod config;
 pub mod criteria;
 pub mod evidence;
