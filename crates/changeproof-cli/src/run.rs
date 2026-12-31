@@ -268,6 +268,7 @@ pub fn shell(dir: &Path, command: &str) -> Result<(bool, String)> {
 /// Rebuilds the video, Ploeg's report and the manifest of a package from its `evidence.json`, without
 /// running anything again: for a new layout, or after the recordings were made elsewhere.
 pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) -> Result<()> {
+    let out = &out.canonicalize().with_context(|| format!("cannot open {}", out.display()))?;
     let json = std::fs::read_to_string(out.join("evidence.json")).with_context(|| format!("{} holds no evidence.json", out.display()))?;
     let evidence = Evidence::parse(&json)?;
     let description = match description {
