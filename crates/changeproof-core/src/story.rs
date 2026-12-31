@@ -569,6 +569,17 @@ impl Words {
 
     /// The failure as a sentence.
     fn failure(self, detail: &str) -> String {
+        if detail == "expected “visible”, the page showed “hidden”" {
+            return self
+                .pick("It should be on the screen, but it is not", "Het hoort op het scherm te staan, maar staat er niet")
+                .to_owned();
+        }
+        if let Some(wanted) = detail.strip_prefix("expected ").and_then(|d| d.strip_suffix(", the page showed “”")) {
+            return match self.language {
+                Language::En => format!("{wanted} should be here, but it is empty"),
+                Language::Nl => format!("Hier hoort {wanted} te staan, maar het is leeg"),
+            };
+        }
         let text = match self.language {
             Language::En => detail.to_owned(),
             Language::Nl => detail
@@ -661,6 +672,13 @@ mod tests {
         assert_eq!(rows[1].header.as_deref(), Some("Idempotency-Key"));
         assert_eq!((rows[1].before.as_str(), rows[1].after.as_str()), ("id: 2", "id: 1"));
         assert_eq!(story.starts(), [(CRITERION.to_owned(), story.scenes[3].start)]);
+    }
+
+    #[test]
+    fn a_failure_reads_without_knowing_the_test() {
+        let en = Words { language: Language::En };
+        assert_eq!(en.failure("expected “Hello”, the page showed “”"), "“Hello” should be here, but it is empty");
+        assert_eq!(en.failure("expected “visible”, the page showed “hidden”"), "It should be on the screen, but it is not");
     }
 
     #[test]
