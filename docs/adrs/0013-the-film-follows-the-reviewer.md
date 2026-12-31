@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by 0014
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 supersedes: "0011"

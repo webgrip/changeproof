@@ -19,5 +19,5 @@ Status: `proposed` (waiting for the owner), `accepted`, `rejected`, `deprecated`
 | [0010](0010-github-is-the-home.md) | changeproof lives on GitHub, under MIT | accepted | 2026-12-30 |
 | [0011](0011-the-film-reads-at-a-glance.md) | The film reads at a glance: cards, colour and a start per criterion | superseded by 0013 | 2026-12-30 |
 | [0012](0012-browser-api-and-screens-through-the-projects-own-tests.md) | Browser, API and screens prove through the project's own tests | proposed | 2026-12-30 |
-| [0013](0013-the-film-follows-the-reviewer.md) | The film follows the reviewer: problem, criteria, chapters, cut waiting | proposed; 0014 would supersede it | 2026-12-30 |
-| [0014](0014-one-replay-draws-the-page-and-the-film.md) | One replay draws the page and the film | proposed | 2026-12-31 |
+| [0013](0013-the-film-follows-the-reviewer.md) | The film follows the reviewer: problem, criteria, chapters, cut waiting | superseded by 0014 | 2026-12-31 |
+| [0014](0014-one-replay-draws-the-page-and-the-film.md) | One replay draws the page and the film | accepted | 2026-12-31 |
