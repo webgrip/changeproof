@@ -447,7 +447,7 @@
     const wake = () => { awake = true; $('start').hidden = true; };
     const draw = (t) => {
       window.seek(awake ? t : poster);
-      const c = indexAt(awake ? t : 0);
+      const c = indexAt(awake ? t : poster);
       if (c !== chapter) {
         chapter = c;
         document.body.className = `g-${groundOf(STORY.scenes[c])}`;
