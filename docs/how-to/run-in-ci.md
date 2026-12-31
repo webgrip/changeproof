@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.4.0
+      - uses: webgrip/changeproof@v2.5.0
 ```
 
 The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.4.0
+      - uses: webgrip/changeproof@v2.5.0
         id: film
         with:
           publish: "false"
@@ -72,12 +72,33 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@v2.4.0
+      - uses: webgrip/changeproof/comment@v2.5.0
         with:
           film-url: ${{ needs.film.outputs.film-url }}
           page-url: ${{ needs.film.outputs.page-url }}
           media-branch: changeproof-pictures
 ```
+
+Set `place: description` to put the card on top of the pull request's description instead of in a comment.
+
+### Open the page in one click
+
+GitHub serves an artifact as a download, so host the page somewhere that serves HTML and give `page-url` that
+address. `proof.html` is one file that loads nothing from the network, so any static host will do. With Cloudflare,
+a job between the two above can publish it at an address of its own per pull request:
+
+```yaml
+      - uses: actions/download-artifact@v8
+        with: { name: changeproof, path: package }
+      - run: |
+          mkdir site
+          cp package/proof.html site/index.html
+          cp package/proof.mp4 site/film.mp4
+          printf 'name = "my-changes"\ncompatibility_date = "2026-12-01"\nworkers_dev = false\npreview_urls = true\n[assets]\ndirectory = "site"\n' > wrangler.toml
+          npx wrangler@4.156.2 preview --name "pr-${{ github.event.pull_request.number }}" --json
+```
+
+The address is public, also for a private repository, unless you put a login in front of it.
 
 A pull request from a fork gets no comment: GitHub gives its jobs a read-only token.
 
@@ -89,7 +110,7 @@ Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.4.0/ci/changeproof.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.5.0/ci/changeproof.gitlab-ci.yml
 ```
 
 The job runs on merge request pipelines in the Playwright image and keeps the package as an artifact.
@@ -102,7 +123,7 @@ Use the GitHub action by its full address, and publish with the Forgejo forge so
 attached to the comment:
 
 ```yaml
-      - uses: https://github.com/webgrip/changeproof@v2.4.0
+      - uses: https://github.com/webgrip/changeproof@v2.5.0
         with:
           publish: "false"
       - run: changeproof publish "$RUNNER_TEMP/changeproof" --forge forgejo --repo "$GITHUB_REPOSITORY" --number "${{ github.event.pull_request.number }}"

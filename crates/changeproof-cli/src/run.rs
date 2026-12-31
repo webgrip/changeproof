@@ -4,6 +4,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use changeproof_core::config::{Config, Film};
 use changeproof_core::evidence::{Evidence, Proof, Side};
+use changeproof_core::publish::own_words;
 use changeproof_core::story::{self, Sources};
 use changeproof_core::{card, film, guard, ploeg, report};
 
@@ -116,7 +117,7 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
     }
     served::differences(&mut proofs, &out)?;
     let written = match &request.description {
-        Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
+        Some(p) => own_words(&std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?),
         None => String::new(),
     };
     let ticket = match &request.ticket {
@@ -272,7 +273,7 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
     let json = std::fs::read_to_string(out.join("evidence.json")).with_context(|| format!("{} holds no evidence.json", out.display()))?;
     let evidence = Evidence::parse(&json)?;
     let description = match description {
-        Some(p) => std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?,
+        Some(p) => own_words(&std::fs::read_to_string(p).with_context(|| format!("cannot read {}", p.display()))?),
         None => String::new(),
     };
     let laps: Vec<(String, f64)> = std::fs::read_to_string(out.join("manifest.json"))

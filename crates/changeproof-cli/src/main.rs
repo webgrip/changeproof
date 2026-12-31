@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use changeproof_core::evidence::Evidence;
+use changeproof_core::publish::own_words;
 use changeproof_core::{guard, report};
 use clap::{Parser, Subcommand};
 
@@ -111,6 +112,9 @@ enum Command {
         /// On GitHub, the branch that keeps the pictures of the comments; the token must be able to write to it.
         #[arg(long)]
         media_branch: Option<String>,
+        /// Where the card goes: a comment of its own, or on top of the description, above the author's words.
+        #[arg(long, value_enum, default_value = "comment")]
+        place: publish::Place,
         /// Text that must never appear. Repeat for more.
         #[arg(long)]
         deny: Vec<String>,
@@ -130,7 +134,7 @@ fn main() -> Result<ExitCode> {
             let json = std::fs::read_to_string(&evidence).with_context(|| format!("cannot read {}", evidence.display()))?;
             let evidence = Evidence::parse(&json)?;
             let description = match description {
-                Some(path) => std::fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?,
+                Some(path) => own_words(&std::fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?),
                 None => String::new(),
             };
             let report = report::render(&evidence, &description);
@@ -153,7 +157,7 @@ fn main() -> Result<ExitCode> {
             println!("{}", out.display());
             Ok(ExitCode::SUCCESS)
         }
-        Command::Publish { package, forge, repo, number, api, film_url, page_url, media_branch, deny } => {
+        Command::Publish { package, forge, repo, number, api, film_url, page_url, media_branch, place, deny } => {
             let findings = run::scan(&package, &deny)?;
             if !findings.is_empty() {
                 for f in &findings {
@@ -165,9 +169,9 @@ fn main() -> Result<ExitCode> {
                 Some(api) => api,
                 None => publish::default_api(forge)?,
             };
-            let target = publish::Target { forge, api, repo, number, token: publish::token(forge)?, film_url, page_url, media_branch };
-            let id = publish::publish(&package, &target)?;
-            println!("comment {id}");
+            let target =
+                publish::Target { forge, api, repo, number, token: publish::token(forge)?, film_url, page_url, media_branch, place };
+            println!("{}", publish::publish(&package, &target)?);
             Ok(ExitCode::SUCCESS)
         }
         Command::Guard { files, deny } => {

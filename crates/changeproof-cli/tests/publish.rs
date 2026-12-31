@@ -14,6 +14,9 @@ struct Seen {
     body: String,
 }
 
+/// The number under which the fake forge keeps the description of the merge request.
+const DESCRIPTION: u64 = 0;
+
 /// A forge that keeps comments in memory and answers the calls changeproof makes.
 struct Forge {
     address: String,
@@ -102,8 +105,24 @@ fn answer(method: &str, path: &str, body: &str, comments: &Mutex<Vec<(u64, Strin
             _ => json!({ "sha": format!("new-{object}") }),
         };
     }
+    let request = route.rsplit('/').nth(1).is_some_and(|kind| kind == "pulls" || kind == "merge_requests");
+    if request {
+        let field = if route.contains("merge_requests") { "description" } else { "body" };
+        if method != "GET" {
+            let new = serde_json::from_str::<Value>(body).unwrap()[field].as_str().unwrap().to_owned();
+            comments.retain(|(id, _)| *id != DESCRIPTION);
+            comments.push((DESCRIPTION, new));
+        }
+        let now = comments.iter().find(|(id, _)| *id == DESCRIPTION).map_or("Why it matters.", |(_, b)| b);
+        return json!({ field: now });
+    }
     match method {
-        "GET" => Value::Array(comments.iter().map(|(id, b)| json!({ "id": id, "body": b })).collect()),
+        "DELETE" => {
+            let id: u64 = route.rsplit('/').next().unwrap().parse().unwrap();
+            comments.retain(|(i, _)| *i != id);
+            Value::Null
+        }
+        "GET" => Value::Array(comments.iter().filter(|(id, _)| *id != DESCRIPTION).map(|(id, b)| json!({ "id": id, "body": b })).collect()),
         "POST" => {
             let id = 200 + comments.len() as u64;
             comments.push((id, text()));
@@ -180,7 +199,7 @@ fn on_forgejo_the_film_is_an_attachment_of_the_comment() {
     assert_eq!(code, 0, "{said}");
     let comments = forge.comments();
     assert_eq!(comments.len(), 1);
-    assert!(comments[0].1.contains(&format!("▶ [Watch the film of this change]({}/attachments/proof.mp4)", forge.address)), "{comments:?}");
+    assert!(comments[0].1.contains(&format!("▶ [Watch the film]({}/attachments/proof.mp4)", forge.address)), "{comments:?}");
     let seen = forge.seen();
     assert!(seen.iter().any(|s| s.method == "POST"
         && s.path == "/api/v1/repos/webgrip/shop/issues/comments/200/assets"
@@ -196,7 +215,7 @@ fn on_github_the_film_is_a_link_and_nothing_is_uploaded() {
     assert_eq!(code, 0, "{said}");
     let comments = forge.comments();
     assert_eq!(comments.len(), 1);
-    assert!(comments[0].1.contains("▶ [Watch the film of this change](https://example.test/run/1)"), "{comments:?}");
+    assert!(comments[0].1.contains("▶ [Watch the film](https://example.test/run/1)"), "{comments:?}");
     assert!(!comments[0].1.contains("old"));
     assert!(forge.seen().iter().all(|s| !s.path.contains("assets") && !s.path.contains("uploads")));
 }
@@ -215,7 +234,7 @@ fn on_github_the_card_shows_a_picture_kept_on_its_own_branch() {
         let (code, said) = publish(package.path(), "github", &forge.address, "webgrip/shop", &extra);
         assert_eq!(code, 0, "{said}");
         let comment = &forge.comments()[0].1;
-        assert!(comment.starts_with("<!-- changeproof -->\n## 1 of 1 shown working\n\n![The change, before and now](https://github.com/webgrip/shop/raw/new-commits/7/card.png)\n\n[Try it yourself](https://example.test/page)\n"), "{comment}");
+        assert!(comment.starts_with("<!-- changeproof -->\n## 1 of 1 shown working\n\n[![The change, before and now](https://github.com/webgrip/shop/raw/new-commits/7/card.png)](https://example.test/page)\n\n**[Try it yourself](https://example.test/page)**\n"), "{comment}");
         let seen = forge.seen();
         let sent = |method: &str, path: &str| {
             seen.iter().find(|s| s.method == method && s.path == path).unwrap_or_else(|| panic!("{method} {path}: {seen:?}")).body.clone()
@@ -233,4 +252,28 @@ fn a_package_the_guard_refuses_is_never_sent() {
     let (code, said) = publish(package.path(), "github", &forge.address, "webgrip/shop", &["--deny", "aaa"]);
     assert_eq!(code, 2, "{said}");
     assert!(forge.seen().is_empty());
+}
+
+#[test]
+fn the_card_goes_on_top_of_the_description_and_replaces_an_earlier_comment() {
+    for (forge_name, base, film) in [
+        ("github", "", "[Watch the film](https://example.test/film)"),
+        ("gitlab", "/api/v4", "![The film of this change]("),
+        ("forgejo", "/api/v1", "▶ [Watch the film]("),
+    ] {
+        let forge = Forge::start(&["<!-- changeproof -->\n## Proof\nold", "a person's note"]);
+        let package = package();
+        let api = format!("{}{base}", forge.address);
+        let extra = ["--place", "description", "--page-url", "https://example.test/page", "--film-url", "https://example.test/film"];
+        for _ in 0..2 {
+            let (code, said) = publish(package.path(), forge_name, &api, "webgrip/shop", &extra);
+            assert_eq!((code, said.trim()), (0, "description"), "{forge_name}");
+        }
+        let comments = forge.comments();
+        assert_eq!(comments.iter().filter(|(id, _)| *id != DESCRIPTION).map(|(_, b)| b.as_str()).collect::<Vec<_>>(), ["a person's note"]);
+        let text = &comments.iter().find(|(id, _)| *id == DESCRIPTION).unwrap().1;
+        assert!(text.starts_with("<!-- changeproof -->") && text.ends_with("\n\nWhy it matters.\n"), "{text}");
+        assert_eq!(text.matches("Try it yourself").count(), 1, "{text}");
+        assert!(text.contains(film), "{text}");
+    }
 }

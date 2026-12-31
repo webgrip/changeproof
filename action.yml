@@ -25,6 +25,9 @@ inputs:
   media-branch:
     description: The branch that keeps the pictures of the comments, such as changeproof-pictures. Needs contents write. Empty leaves the picture out.
     default: ""
+  place:
+    description: Where the card goes, comment or description. In the description it stands above the author's words.
+    default: comment
   require-all:
     description: Fail when a criterion has no proof.
     default: "false"
@@ -106,7 +109,8 @@ runs:
         FILM: ${{ steps.upload.outputs.artifact-url }}
         PAGE: ${{ steps.page.outputs.artifact-url }}
         MEDIA_BRANCH: ${{ inputs.media-branch }}
-      run: changeproof publish "${{ steps.run.outputs.package }}" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"} ${PAGE:+--page-url "$PAGE"} ${MEDIA_BRANCH:+--media-branch "$MEDIA_BRANCH"}
+        PLACE: ${{ inputs.place }}
+      run: changeproof publish "${{ steps.run.outputs.package }}" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"} ${PAGE:+--page-url "$PAGE"} ${MEDIA_BRANCH:+--media-branch "$MEDIA_BRANCH"} --place "$PLACE"
     - name: Fail when a proof is broken
       if: steps.run.outputs.code != '0'
       shell: bash

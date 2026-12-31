@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use changeproof_core::evidence::{Evidence, Side, Surface};
-use changeproof_core::publish::{Links, Screen, comment, is_ours};
+use changeproof_core::publish::{Links, Screen, comment, describe, is_ours};
 use changeproof_core::verdict::{Verdict, judge};
 use serde_json::{Value, json};
 
@@ -15,6 +15,13 @@ pub enum Forge {
     Github,
     Gitlab,
     Forgejo,
+}
+
+/// Where the card goes on the merge request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Place {
+    Comment,
+    Description,
 }
 
 /// What `changeproof publish` needs: where the merge request is and how to reach its forge.
@@ -28,10 +35,12 @@ pub struct Target {
     pub film_url: Option<String>,
     pub page_url: Option<String>,
     pub media_branch: Option<String>,
+    pub place: Place,
 }
 
-/// Writes or replaces changeproof's comment on the merge request, with the film and the changed screens
-/// uploaded where the forge keeps uploads. Returns the comment's address on the forge's API.
+/// Writes or replaces changeproof's card on the merge request, in a comment or on top of the description, with the
+/// film and the changed screens uploaded where the forge keeps uploads. Returns what it wrote. A card in the
+/// description replaces the comment of an earlier run.
 pub fn publish(package: &Path, target: &Target) -> Result<String> {
     let report = std::fs::read_to_string(package.join("report.md")).with_context(|| format!("{} holds no report.md", package.display()))?;
     let card = std::fs::read_to_string(package.join("card.md")).ok();
@@ -41,15 +50,21 @@ pub fn publish(package: &Path, target: &Target) -> Result<String> {
     let existing = forge.find()?;
     let mut links = Links { film_url: target.film_url.clone(), page_url: target.page_url.clone(), ..Links::default() };
     let film = package.join("proof.mp4");
+    let mut stale = None;
+    let described = target.place == Place::Description;
     let id = match (target.forge, existing) {
-        (Forge::Forgejo, None) => forge.create(&written(&Links::default()))?,
+        (_, Some(old)) if described => {
+            stale = Some(old);
+            String::new()
+        }
+        (Forge::Forgejo, None) if !described => forge.create(&written(&Links::default()))?,
         (_, found) => found.unwrap_or_default(),
     };
     if film.exists() && target.forge != Forge::Github {
         let url = forge.upload(&film, &id)?;
         links.film_embed = Some(match target.forge {
             Forge::Gitlab => format!("![The film of this change]({url})"),
-            _ => format!("▶ [Watch the film of this change]({url})"),
+            _ => format!("▶ [Watch the film]({url})"),
         });
     }
     let picture = package.join("card.png");
@@ -67,8 +82,16 @@ pub fn publish(package: &Path, target: &Target) -> Result<String> {
             links.screens.push(Screen { criterion, before, after });
         }
     }
+    if described {
+        forge.write_description(&describe(&forge.description()?, card.as_deref(), &report, &links))?;
+        if let Some(old) = stale {
+            forge.send("DELETE", &forge.comment_url(&old), None)?;
+        }
+        return Ok("description".to_owned());
+    }
     let body = written(&links);
-    if id.is_empty() { forge.create(&body) } else { forge.update(&id, &body).map(|()| id) }
+    let id = if id.is_empty() { forge.create(&body)? } else { forge.update(&id, &body).map(|()| id)? };
+    Ok(format!("comment {id}"))
 }
 
 /// The zoomed pictures of every screen that changed, before and after.
@@ -114,6 +137,29 @@ impl<'a> Client<'a> {
         }
     }
 
+    /// The merge request itself: its address, and the field that holds the description.
+    fn request(&self) -> (String, &'static str) {
+        let api = self.target.api.trim_end_matches('/');
+        match self.target.forge {
+            Forge::Gitlab => {
+                (format!("{api}/projects/{}/merge_requests/{}", urlencode(&self.target.repo), self.target.number), "description")
+            }
+            Forge::Github | Forge::Forgejo => (format!("{api}/repos/{}/pulls/{}", self.target.repo, self.target.number), "body"),
+        }
+    }
+
+    fn description(&self) -> Result<String> {
+        let (url, field) = self.request();
+        Ok(self.send("GET", &url, None)?[field].as_str().unwrap_or_default().to_owned())
+    }
+
+    fn write_description(&self, text: &str) -> Result<()> {
+        let (url, field) = self.request();
+        let method = if self.target.forge == Forge::Gitlab { "PUT" } else { "PATCH" };
+        self.send(method, &url, Some(&json!({ field: text })))?;
+        Ok(())
+    }
+
     fn auth(&self) -> (&'static str, String) {
         match self.target.forge {
             Forge::Gitlab => ("PRIVATE-TOKEN", self.target.token.clone()),
@@ -128,6 +174,7 @@ impl<'a> Client<'a> {
         let kind = "application/json";
         let response = match (method, body) {
             ("GET", _) => self.agent.get(url).header(name, &value).header("Accept", kind).call(),
+            ("DELETE", None) => self.agent.delete(url).header(name, &value).header("Accept", kind).call(),
             ("POST", Some(_)) => self.agent.post(url).header(name, &value).header("Content-Type", kind).send(json.as_bytes()),
             ("PATCH", Some(_)) => self.agent.patch(url).header(name, &value).header("Content-Type", kind).send(json.as_bytes()),
             ("PUT", Some(_)) => self.agent.put(url).header(name, &value).header("Content-Type", kind).send(json.as_bytes()),
@@ -196,6 +243,9 @@ impl<'a> Client<'a> {
         let api = self.target.api.trim_end_matches('/');
         let (url, field) = match self.target.forge {
             Forge::Gitlab => (format!("{api}/projects/{}/uploads", urlencode(&self.target.repo)), "file"),
+            Forge::Forgejo if comment.is_empty() => {
+                (format!("{api}/repos/{}/issues/{}/assets", self.target.repo, self.target.number), "attachment")
+            }
             Forge::Forgejo => (format!("{}/assets", self.comment_url(comment)), "attachment"),
             Forge::Github => bail!("GitHub takes no uploads for comments; give --film-url"),
         };

@@ -79,7 +79,7 @@ Scans files for credentials and denylisted text. Exit 1 on a finding, with each 
 ## publish
 
 ```sh
-changeproof publish PACKAGE --forge github|gitlab|forgejo --repo OWNER/NAME --number N [--api URL] [--film-url URL] [--page-url URL] [--media-branch NAME] [--deny TEXT]
+changeproof publish PACKAGE --forge github|gitlab|forgejo --repo OWNER/NAME --number N [--api URL] [--film-url URL] [--page-url URL] [--media-branch NAME] [--place comment|description] [--deny TEXT]
 ```
 
 Puts the package on the pull or merge request as one comment and replaces it on the next run; a comment
@@ -88,12 +88,18 @@ shown working, `card.png`, the film, a link to the page, and per criterion what 
 `report.md` is folded below it. GitLab and Forgejo get the picture and the film as uploads, or the zoomed
 before and after screens when there is no picture. GitHub's API takes no uploads for comments: `--film-url` links to
 where the film is, and `--media-branch` commits the picture to a branch that shares no history with the code.
-`--page-url` links to where `proof.html` is served.
+`--page-url` links to where `proof.html` is served, and the picture opens it too.
+
+`--place description` puts the card on top of the description instead, between `<!-- changeproof -->` and
+`<!-- /changeproof -->`, and removes the comment of an earlier run. The next run replaces only what is between the
+markers; the author's words stay as they are, and `run` reads the criteria and the reason from those words alone.
+The token must be able to edit the merge request.
+
 The token comes from `CHANGEPROOF_TOKEN`, or `GITHUB_TOKEN`, `GITLAB_TOKEN` or `FORGEJO_TOKEN`. The API
 defaults to GitHub's and GitLab's, or `CI_API_V4_URL` in a GitLab job; Forgejo needs `--api`.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | the comment is written |
+| 0 | the card is written |
 | 1 | the forge refused or could not be reached; the message says why |
 | 2 | the guard refused the package, and nothing was sent |
