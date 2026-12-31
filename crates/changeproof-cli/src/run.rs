@@ -329,8 +329,9 @@ fn finish_film(
         .filter_map(|m| Some((m.clone(), compose::duration(&out.join(m)).ok()?)))
         .collect();
     let replays = stage::replays(out)?;
+    let screens = stage::screens(&replays, out)?;
     let silent = std::collections::BTreeMap::new();
-    let from = Sources { description, about, code, texts: &texts, replays: &replays, film: settings, spoken: &silent };
+    let from = Sources { description, about, code, texts: &texts, replays: &replays, screens: &screens, film: settings, spoken: &silent };
     let starts = match story::tell(evidence, &from) {
         Some(story) => stage::make(&story, &from, evidence, out)?,
         None => compose::video(&film::plan(evidence, description, about, code, &texts, &lengths), out)?,

@@ -22,7 +22,7 @@
   const TICK = '<svg viewBox="0 0 112 112"><path d="M32 58l17 17 32-36" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const CROSS = '<svg viewBox="0 0 112 112"><path d="M36 36l40 40M76 36l-40 40" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>';
   const HAND = '<svg viewBox="0 0 24 24" width="52" height="52"><path d="M5 2l15 11.500-6.900.800 3.900 7-3.200 1.700-3.800-7.100L5 20.400z" fill="#111" stroke="#fff" stroke-width="1.700" stroke-linejoin="round"/></svg>';
-  const GROUND = { cause: 'before', code: 'code', pattern: 'pattern', close: 'after', answer: 'after' };
+  const GROUND = { cause: 'before', contrast: 'contrast', code: 'code', pattern: 'pattern', close: 'after', answer: 'after' };
   const groundOf = (scene) => (scene.kind === 'take' ? (scene.side === 'before' ? 'before' : scene.good ? 'after' : 'wrong') : GROUND[scene.kind]);
   const painted = (text) =>
     plain(text).replace(/(&#39;.*?&#39;|'[^']*'|`[^`]*`|&quot;.*?&quot;)|\b(const|let|await|async|function|return|if|else|export|import|from|new|try|catch|public|private|protected|static|class|fn|def|func|use|match|null|true|false)\b|\b([A-Za-z_]\w*)(?=\()/g, (all, string, word, call) =>
@@ -98,10 +98,12 @@
     const top = Math.max(0, Math.min(...boxes.map((b) => b.top)));
     const width = Math.min(size.width, Math.max(...boxes.map((b) => b.right))) - left;
     const height = Math.min(size.height, Math.max(...boxes.map((b) => b.bottom))) - top;
-    return width * height > size.width * size.height * 0.5 ? null : [left, top, width, height];
+    return width * height > size.width * size.height * 0.5 ? null : Object.assign([left, top, width, height], { named: Boolean(named) });
   };
 
-  const shopWindow = (frame, replay, W, H, good, checked) => {
+  const holds = ([x, y, w, h], [left, top, wide, tall]) => left >= x && top >= y && left + wide <= x + w && top + tall <= y + h;
+
+  const shopWindow = (frame, replay, W, H, good, checked, part) => {
     const film = h('div', 'film', frame);
     const kept = replayer(film, replay);
     const { size, show } = kept;
@@ -110,12 +112,12 @@
     const hand = h('div', 'hand', frame, HAND);
     const K = Math.min(W / size.width, H / size.height);
     ready.push(changedArea(kept, replay, checked).then(async (found) => {
-      area = found;
-      if (area) {
-        near = clamp(Math.min((W * 0.9) / (area[2] * K), (H * 0.7) / (area[3] * K)), 1, 1.6);
+      area = part ?? found;
+      if (area) near = clamp(Math.min((W * (part ? 0.96 : 0.9)) / (area[2] * K), (H * (part ? 0.96 : 0.7)) / (area[3] * K)), 1, part ? 2 : 1.6);
+      if (found?.named && (!part || holds(part, found))) {
         mark = h('div', 'mark', film);
         css(mark, { opacity: 0 });
-        css(mark, { left: `${area[0] - 5}px`, top: `${area[1] - 5}px`, width: `${area[2] + 10}px`, height: `${area[3] + 10}px`, borderColor: `var(--${good ? 'good' : 'bad'})` });
+        css(mark, { left: `${found[0] - 5}px`, top: `${found[1] - 5}px`, width: `${found[2] + 10}px`, height: `${found[3] + 10}px`, borderColor: `var(--${good ? 'good' : 'bad'})` });
       }
       await settled(kept);
     }));
@@ -220,18 +222,34 @@
     take(root, scene) {
       const replay = REPLAYS[scene.replay];
       const rail = railOf(root, scene, replay);
-      const paint = shopWindow(h('div', 'window', root), replay, 1248, 702, scene.good, scene.checks);
+      const paint = shopWindow(h('div', 'window', root), replay, 1248, 702, scene.good, scene.checks, scene.part);
+      const near = scene.part && scene.pieces.length > 1 ? scene.pieces[1].at : scene.verdict - 0.8;
       const seen = h('div', 'seen', root, scene.good ? TICK : CROSS);
       if (!scene.good) seen.style.background = 'var(--bad)';
       const chips = scene.pieces.filter((p) => p.faster).map((p) => ({ p, e: h('div', 'faster', root, plain(p.faster)) }));
       return (t) => {
         const verdict = spring(t - scene.verdict);
         const at = toReplay(scene, t);
-        paint(at, clamp(verdict), ramp(t, scene.verdict - 0.8, scene.verdict - 0.1));
+        paint(at, clamp(verdict), ramp(t, near, near + 0.7));
         rail(at, verdict);
         css(seen, { opacity: verdict > 0 ? 1 : 0, transform: `scale(${verdict}) rotate(${(1 - verdict) * -40}deg)` });
         for (const { p, e } of chips) e.style.opacity = t >= p.at && t < p.at + Math.max(p.play, 1) ? 1 : 0;
       };
+    },
+    contrast(root, scene) {
+      const pair = h('div', 'pair', root);
+      const [left, top, width] = scene.part;
+      const s = 830 / width;
+      const sides = [['old', say('Before', 'Eerst'), scene.was, scene.before], ['new', say('Now', 'Nu'), scene.now, scene.after]].map(([name, chip, text, picture]) => {
+        const e = h('section', name, pair, `<h3><b>${chip}</b><span>${plain(text)}</span></h3>`);
+        const image = h('img', '', h('div', 'part', e));
+        image.src = PICTURES[picture];
+        image.alt = '';
+        css(image, { transform: `translate(${-left * s}px, ${-top * s}px) scale(${s})` });
+        ready.push(image.decode());
+        return e;
+      });
+      return (t) => sides.forEach((e, i) => { const q = ease(t, 0.1 + i, 0.5 + i); css(e, { opacity: q, transform: `translateY(${(1 - q) * 30}px)` }); });
     },
     cause(root, scene) {
       const X = { left: 250, right: 1000, answer: 1120 };
@@ -380,7 +398,7 @@
         { t: scene.start + scene.verdict + 0.4, text: scene.good ? say('Checked, and right', 'Nagekeken en goed') : scene.lines.at(-1).text },
       ].sort((a, b) => a.t - b.t);
     };
-    const chapters = STORY.scenes.map((scene) => ({ scene, moments: momentsOf(scene), name: scene.criterion != null && scene.side !== 'before' ? STORY.criteria[scene.criterion].text : scene.kind === 'code' ? `${scene.chip}: ${scene.file.split('/').at(-1)}` : scene.chip }));
+    const chapters = STORY.scenes.map((scene) => ({ scene, moments: momentsOf(scene), name: scene.kind === 'contrast' ? `${scene.chip}: ${STORY.criteria[scene.criterion].text}` : scene.criterion != null && scene.side !== 'before' ? STORY.criteria[scene.criterion].text : scene.kind === 'code' ? `${scene.chip}: ${scene.file.split('/').at(-1)}` : scene.chip }));
     const moments = chapters.flatMap((c) => c.moments);
 
     const player = ({ button, end, rate, draw, sound }) => {
@@ -423,7 +441,8 @@
     });
     const tabs = chapters.map(({ scene, name }) => { const b = h('button', '', $('chapters'), plain(name)); b.addEventListener('click', () => { wake(); film.go(scene.start + 0.02); }); return b; });
     let chapter = -1, buttons = [];
-    const poster = STORY.scenes[0].start + STORY.scenes[0].seconds - 0.1;
+    const first = STORY.scenes.find(({ kind }) => kind === 'contrast') ?? STORY.scenes[0];
+    const poster = first.start + first.seconds - 0.1;
     let awake = false;
     const wake = () => { awake = true; $('start').hidden = true; };
     const draw = (t) => {
@@ -465,7 +484,7 @@
     $('stage').addEventListener('click', (event) => {
       const hit = (name) => event.target.closest(`[data-${name}]`)?.dataset[name];
       if (event.target.closest('a')) { film.stop(); return; }
-      if (hit('point') !== undefined) { const goal = STORY.scenes.find((s) => s.criterion === Number(hit('point')) && s.side !== 'before'); if (goal) film.go(goal.start + 0.02); return; }
+      if (hit('point') !== undefined) { const goal = STORY.scenes.find((s) => s.criterion === Number(hit('point')) && s.kind !== 'contrast' && s.side !== 'before'); if (goal) film.go(goal.start + 0.02); return; }
       if (hit('call') !== undefined) { openCall(STORY.scenes[shown].replay, Number(hit('call'))); return; }
       if (!String(getSelection())) film.toggle();
     });

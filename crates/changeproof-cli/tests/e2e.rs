@@ -191,7 +191,7 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
         assert!(package.join(side).join("web/specs-the-cart-total-includes-every-item.replay.json").exists(), "{side}");
     }
     let seconds = film_seconds(&package.join("proof.mp4"));
-    assert!((15.0..50.0).contains(&seconds), "the film takes {seconds} s");
+    assert!((15.0..60.0).contains(&seconds), "the film takes {seconds} s");
 }
 
 #[test]

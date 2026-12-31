@@ -68,6 +68,7 @@ pub struct Line {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum What {
     Take(Take),
+    Contrast(Contrast),
     Cause { rows: Vec<Exchange> },
     Code { file: String, rows: Vec<String>, notes: Vec<Note> },
     Answer { before: Vec<Marked>, after: Vec<Marked> },
@@ -89,6 +90,28 @@ pub struct Take {
     pub checks: String,
     /// What the old code did with this criterion, when no scene shows it.
     pub was: Option<String>,
+    /// The part of the screen it is about, to look at from close by.
+    pub part: Option<(u32, u32, u32, u32)>,
+}
+
+/// The same place on the old and the new screen, next to each other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Contrast {
+    #[serde(flatten)]
+    pub screens: Screens,
+    /// What went wrong on the old screen.
+    pub was: String,
+    /// What is right on the new one, in the words of the step that failed before.
+    pub now: String,
+}
+
+/// The last screen of one test on both sides, by their paths in the package, and where they differ.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Screens {
+    pub before: String,
+    pub after: String,
+    /// Left, top, width and height of the part to show.
+    pub part: (u32, u32, u32, u32),
 }
 
 /// A stretch of the replay: from `at` in the scene it plays `from` to `to` in `play` seconds, then stands.
@@ -129,6 +152,8 @@ pub struct Sources<'a> {
     pub texts: &'a BTreeMap<String, String>,
     /// The replays, by their path in the package.
     pub replays: &'a BTreeMap<String, Replay>,
+    /// Where the last screens of a test differ, by the path of its replay on the new code.
+    pub screens: &'a BTreeMap<String, Screens>,
     pub film: &'a Film,
     /// Seconds each sentence takes when spoken; empty for a silent film.
     pub spoken: &'a BTreeMap<String, f64>,
@@ -153,7 +178,7 @@ impl Story {
     pub fn starts(&self) -> Vec<(String, f64)> {
         self.scenes
             .iter()
-            .filter(|s| !matches!(&s.what, What::Take(t) if t.side == Side::Before))
+            .filter(|s| !matches!(&s.what, What::Take(t) if t.side == Side::Before) && !matches!(&s.what, What::Contrast(_)))
             .filter_map(|s| Some((self.criteria[s.criterion?].text.clone(), s.start)))
             .collect()
     }
@@ -180,7 +205,9 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
         (j.before?.outcome == Outcome::Failed).then_some((i, *j, path, replay))
     });
     if let Some((i, j, path, replay)) = opening {
-        scenes.push(teller.problem(i, path, replay, j.before.and_then(|b| b.detail.as_deref()).unwrap_or_default()));
+        let detail = j.before.and_then(|b| b.detail.as_deref()).unwrap_or_default();
+        scenes.push(teller.problem(i, path, replay, detail, screens_of(j, from)));
+        scenes.extend(teller.contrast(i, &rows[i], j, &words.failure(detail)));
         shown_failure = Some(i);
         if let Some((_, now)) = replay_of(j.after, from) {
             scenes.extend(teller.cause(replay, now));
@@ -191,9 +218,18 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
     let mut done = Vec::new();
     for (i, shot) in shots.iter().enumerate() {
         let Some(j) = shot else { continue };
+        let contrast = match j.before.filter(|b| b.outcome == Outcome::Failed && shown_failure != Some(i)) {
+            Some(b) => teller.contrast(i, &rows[i], j, &words.failure(b.detail.as_deref().unwrap_or_default())),
+            None => None,
+        };
+        let told = contrast.is_some();
+        scenes.extend(contrast.map(|scene| Scene { done: done.clone(), ..scene }));
         let mut scene = match replay_of(j.after, from) {
             Some((path, replay)) => {
-                let was = j.before.filter(|b| b.outcome == Outcome::Failed && shown_failure != Some(i)).and_then(|b| b.detail.as_deref());
+                let was = j
+                    .before
+                    .filter(|b| !told && b.outcome == Outcome::Failed && shown_failure != Some(i))
+                    .and_then(|b| b.detail.as_deref());
                 teller.proof(i, path, replay, &rows[i], was, j)
             }
             None => match teller.answer(i, &rows[i], j) {
@@ -248,6 +284,10 @@ fn replay_of<'a>(proof: Option<&Proof>, from: &Sources<'a>) -> Option<(&'a str, 
     from.replays.get_key_value(&path).filter(|(_, r)| !r.steps.is_empty()).map(|(k, r)| (k.as_str(), r))
 }
 
+fn screens_of<'a>(judged: &Judged<'_>, from: &Sources<'a>) -> Option<&'a Screens> {
+    from.screens.get(&replay_path(judged.after?.media.as_deref()?)?)
+}
+
 fn round(seconds: f64) -> f64 {
     (seconds * 1000.0).round() / 1000.0
 }
@@ -282,7 +322,21 @@ impl Teller<'_> {
         Scene { start: 0.0, seconds: round(seconds), chip: chip.to_owned(), criterion, done: Vec::new(), lines, what }
     }
 
-    fn problem(&self, criterion: usize, path: &str, replay: &Replay, detail: &str) -> Scene {
+    /// Old next to new, when the test failed on the old code, passes now, and the screens show it.
+    fn contrast(&self, criterion: usize, row: &Criterion, judged: &Judged<'_>, failure: &str) -> Option<Scene> {
+        let screens = screens_of(judged, self.from)?;
+        let (_, old) = replay_of(judged.before, self.from)?;
+        if judged.after?.outcome != Outcome::Passed {
+            return None;
+        }
+        let now = old.steps.iter().find(|s| s.outcome == Outcome::Failed).map_or_else(|| row.text.clone(), |s| s.text.clone());
+        let reading = 0.6 + reading_seconds(failure) + reading_seconds(&now);
+        let what = What::Contrast(Contrast { screens: screens.clone(), was: failure.to_owned(), now });
+        let (lines, needs) = self.lines(vec![row.text.clone()], 1.0);
+        Some(Self::scene(self.words.contrast(), Some(criterion), needs.max(reading + 1.0).max(5.0), lines, what))
+    }
+
+    fn problem(&self, criterion: usize, path: &str, replay: &Replay, detail: &str, screens: Option<&Screens>) -> Scene {
         let failure = &self.words.failure(detail);
         let failing = replay.steps.iter().position(|s| s.outcome == Outcome::Failed).unwrap_or(replay.steps.len() - 1);
         let why = if self.from.about.why.is_empty() { &self.from.about.title } else { &self.from.about.why };
@@ -304,7 +358,16 @@ impl Teller<'_> {
         pieces.push(Piece { at: round(at), from, to: wait.end, play: round(play), faster: self.words.faster(took / play) });
         let lines = vec![Line { at: 0.0, text: why.clone() }, Line { at: round(at), text: failure.to_owned() }];
         let seconds = at + self.needs(failure).max(play) + 0.6;
-        let take = Take { replay: path.to_owned(), side: Side::Before, pieces, verdict, good: false, checks: detail.to_owned(), was: None };
+        let take = Take {
+            replay: path.to_owned(),
+            side: Side::Before,
+            pieces,
+            verdict,
+            good: false,
+            checks: detail.to_owned(),
+            was: None,
+            part: screens.map(|s| s.part),
+        };
         Self::scene(self.words.before(), Some(criterion), seconds, lines, What::Take(take))
     }
 
@@ -346,7 +409,16 @@ impl Teller<'_> {
         let seconds = at.max(verdict + 1.2) + 0.4;
         let was = was.map(|w| self.words.failure(w));
         let chip = if row.result == "not_shown" { self.words.still_wrong() } else { self.words.after() };
-        let take = Take { replay: path.to_owned(), side: Side::After, pieces, verdict: round(verdict), good, checks, was };
+        let take = Take {
+            replay: path.to_owned(),
+            side: Side::After,
+            pieces,
+            verdict: round(verdict),
+            good,
+            checks,
+            was,
+            part: screens_of(judged, self.from).map(|s| s.part),
+        };
         Self::scene(chip, Some(criterion), seconds, lines, What::Take(take))
     }
 
@@ -505,6 +577,10 @@ impl Words {
 
     fn before(self) -> &'static str {
         self.pick("Before", "Eerst")
+    }
+
+    fn contrast(self) -> &'static str {
+        self.pick("The difference", "Het verschil")
     }
 
     fn after(self) -> &'static str {
@@ -683,13 +759,34 @@ mod tests {
     }
 
     fn told(film: &Film, spoken: &BTreeMap<String, f64>, replays: &BTreeMap<String, Replay>) -> Option<Story> {
+        told_with(film, spoken, replays, false)
+    }
+
+    fn told_with(film: &Film, spoken: &BTreeMap<String, f64>, replays: &BTreeMap<String, Replay>, differ: bool) -> Option<Story> {
+        let none = BTreeMap::new();
         let evidence =
             Evidence::new("a".into(), "b".into(), vec![proof(Side::Before, Outcome::Failed), proof(Side::After, Outcome::Passed)]);
         let about = About { title: "One order".into(), why: "A double click pays twice.".into(), ticket: String::new() };
         let code = [Excerpt { file: "src/orders.js".into(), lines: vec!["+const same = answers.has(key);".into()] }];
         let texts = BTreeMap::new();
         let description = format!("A double click pays twice.\n\n## Done when\n\n- {CRITERION}\n");
-        tell(&evidence, &Sources { description: &description, about: &about, code: &code, texts: &texts, replays, film, spoken })
+        let screens = BTreeMap::from([(
+            "after/web/one.replay.json".to_owned(),
+            Screens { before: "before/web/one.png".into(), after: "after/web/one.png".into(), part: (10, 20, 480, 351) },
+        )]);
+        tell(
+            &evidence,
+            &Sources {
+                description: &description,
+                about: &about,
+                code: &code,
+                texts: &texts,
+                replays,
+                screens: if differ { &screens } else { &none },
+                film,
+                spoken,
+            },
+        )
     }
 
     fn both() -> BTreeMap<String, Replay> {
@@ -709,6 +806,16 @@ mod tests {
         assert_eq!(rows[1].header.as_deref(), Some("Idempotency-Key"));
         assert_eq!((rows[1].before.as_str(), rows[1].after.as_str()), ("id: 2", "id: 1"));
         assert_eq!(story.starts(), [(CRITERION.to_owned(), story.scenes[3].start)]);
+    }
+
+    #[test]
+    fn old_and_new_stand_next_to_each_other_right_after_the_problem() {
+        let story = told_with(&Film::default(), &BTreeMap::new(), &both(), true).unwrap();
+        let chips: Vec<&str> = story.scenes.iter().map(|s| s.chip.as_str()).collect();
+        assert_eq!(chips, ["Before", "The difference", "The cause", "The code", "Now", "Done"]);
+        let What::Contrast(contrast) = &story.scenes[1].what else { panic!("no contrast") };
+        assert_eq!((contrast.was.as_str(), contrast.now.as_str()), ("Expected “1”, the page showed “2”", "There is one order"));
+        assert_eq!(story.starts(), [(CRITERION.to_owned(), story.scenes[4].start)]);
     }
 
     #[test]

@@ -4,6 +4,7 @@
 .g-after { --bg: var(--blue); --ink: #fff; --mute: #D3D9FF; --chip: #fff; --chipInk: var(--blue) }
 .g-wrong { --bg: #6E1A14; --ink: #fff; --mute: #F3C6C0; --chip: #fff; --chipInk: #6E1A14 }
 .g-code { --bg: #0E1116; --ink: #fff; --mute: #8B94A5; --chip: #FFD443; --chipInk: #17140A }
+.g-contrast { --bg: #2B2F38; --ink: #fff; --mute: #AEB4C0; --chip: #FFD443; --chipInk: #17140A }
 .g-pattern { --bg: #FFD443; --ink: #17140A; --mute: #6C5A12; --chip: #17140A; --chipInk: #FFD443 }
 #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; font-family: var(--font-sans) }
 .scene { position: absolute; inset: 0; background: var(--bg); color: var(--ink) }
@@ -18,6 +19,13 @@
 .mark { position: absolute; border-radius: 16px; border: 4px solid; box-sizing: border-box }
 .hand { position: absolute; left: 0; top: 0; width: 52px; height: 52px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)) }
 .ring { position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 7px solid var(--brand-accent); box-sizing: border-box }
+.pair { position: absolute; left: 96px; top: 200px; width: 1728px; display: grid; grid-template-columns: 846px 846px; gap: 36px }
+.pair h3 { height: 104px; display: flex; align-items: center; gap: 20px; font-weight: 700; font-size: 36px; line-height: 1.08; letter-spacing: -.018em }
+.pair h3 b { flex: none; font-weight: 800; padding: 8px 18px 11px; border-radius: 12px }
+.pair .old h3 b { background: var(--bad); color: #1B0D0B } .pair .new h3 b { background: var(--good); color: #04200F }
+.pair .part { position: relative; width: 846px; height: 620px; overflow: hidden; border-radius: 18px; border: 8px solid; background: #fff }
+.pair .old .part { border-color: var(--bad) } .pair .new .part { border-color: var(--good) }
+.pair img { position: absolute; max-width: none; transform-origin: 0 0 }
 .seen { position: absolute; left: 1252px; top: 172px; width: 112px; height: 112px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 9px var(--bg) }
 .seen svg { position: absolute; inset: 0 }
 .pane { position: absolute; left: 96px; top: 212px; width: 1190px; border-radius: 20px; background: #171C24; overflow: hidden; border: 1px solid #262D38; padding-bottom: 18px }

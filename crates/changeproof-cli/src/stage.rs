@@ -10,7 +10,8 @@ use anyhow::{Context, Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use changeproof_core::replay::Replay;
-use changeproof_core::story::{self, Sources, Story};
+use changeproof_core::story::{self, Screens, Sources, Story, What};
+use changeproof_core::visual;
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
@@ -39,6 +40,36 @@ pub fn replays(out: &Path) -> Result<BTreeMap<String, Replay>> {
     Ok(found)
 }
 
+/// Where the last screens of each test differ between the old and the new code, by its replay on the new code.
+pub fn screens(replays: &BTreeMap<String, Replay>, out: &Path) -> Result<BTreeMap<String, Screens>> {
+    let mut found = BTreeMap::new();
+    for replay in replays.keys().filter(|r| r.starts_with("after/")) {
+        let after = replay.replace(".replay.json", ".png");
+        let before = after.replacen("after/", "before/", 1);
+        if !out.join(&after).exists() || !out.join(&before).exists() {
+            continue;
+        }
+        let (old, new) = (image::open(out.join(&before))?.to_rgb8(), image::open(out.join(&after))?.to_rgb8());
+        if let Some(part) = visual::closeup(&old, &new) {
+            found.insert(replay.clone(), Screens { before, after, part });
+        }
+    }
+    Ok(found)
+}
+
+/// The pictures the scenes show, ready to stand inside the page.
+fn pictures(story: &Story, out: &Path) -> Result<BTreeMap<String, String>> {
+    let mut found = BTreeMap::new();
+    for scene in &story.scenes {
+        let What::Contrast(contrast) = &scene.what else { continue };
+        for name in [&contrast.screens.before, &contrast.screens.after] {
+            let bytes = std::fs::read(out.join(name)).with_context(|| format!("cannot read {name}"))?;
+            found.insert(name.clone(), format!("data:image/png;base64,{}", STANDARD.encode(bytes)));
+        }
+    }
+    Ok(found)
+}
+
 /// Makes `proof.html`, the page a reviewer operates, and `proof.mp4`, the same page drawn frame by frame.
 /// Returns the second at which each criterion's scene starts.
 pub fn make(first: &Story, from: &Sources<'_>, evidence: &changeproof_core::evidence::Evidence, out: &Path) -> Result<Vec<(String, f64)>> {
@@ -58,7 +89,7 @@ pub fn make(first: &Story, from: &Sources<'_>, evidence: &changeproof_core::evid
     std::fs::write(out.join("story.json"), serde_json::to_string_pretty(&story)? + "\n")?;
     let sound = if voices.is_empty() { None } else { Some(mix(&story, &voices, &work)?) };
     let page = out.join("proof.html");
-    std::fs::write(&page, html(&story, from.replays, sound.as_deref())?)?;
+    std::fs::write(&page, html(&story, from.replays, &pictures(&story, out)?, sound.as_deref())?)?;
     let frames = work.join("frames");
     std::fs::create_dir_all(&frames)?;
     let count = paint(&page, &frames, story.seconds)?;
@@ -72,7 +103,7 @@ pub fn make(first: &Story, from: &Sources<'_>, evidence: &changeproof_core::evid
 }
 
 /// The page with everything it needs inside, so it opens from a file and asks the network for nothing.
-fn html(story: &Story, replays: &BTreeMap<String, Replay>, sound: Option<&Path>) -> Result<String> {
+fn html(story: &Story, replays: &BTreeMap<String, Replay>, pictures: &BTreeMap<String, String>, sound: Option<&Path>) -> Result<String> {
     let font = |family: &str, bytes: &[u8]| {
         format!(
             "@font-face {{ font-family: \"{family}\"; src: url(data:font/woff2;base64,{}); font-weight: 100 800 }}\n",
@@ -93,6 +124,7 @@ fn html(story: &Story, replays: &BTreeMap<String, Replay>, sound: Option<&Path>)
         ("rrweb", PLAYER.replace("</script", "<\\/script")),
         ("story", in_script(&serde_json::to_string(story)?)),
         ("replays", in_script(&serde_json::to_string(replays)?)),
+        ("pictures", serde_json::to_string(pictures)?),
         ("js", SCRIPT.to_owned()),
     ]);
     let mut page = String::new();

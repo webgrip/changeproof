@@ -108,6 +108,50 @@ fn frame(picture: &mut RgbImage, (x, y, w, h): (u32, u32, u32, u32)) {
     }
 }
 
+/// The part of both screens where most changed, small enough that a person can read it when two of them
+/// stand next to each other. `None` when nothing changed.
+#[must_use]
+pub fn closeup(before: &RgbImage, after: &RgbImage) -> Option<(u32, u32, u32, u32)> {
+    let (w, h) = after.dimensions();
+    let changes: Vec<(u32, u32)> = after
+        .enumerate_pixels()
+        .filter(|(x, y, pixel)| before.get_pixel_checked(*x, *y).is_none_or(|old| distance(*old, **pixel) > THRESHOLD))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let left = changes.iter().map(|c| c.0).min()?;
+    let right = changes.iter().map(|c| c.0).max()?;
+    let wide = (right - left + 2 * CLOSE_PAD).clamp(CLOSE_LEAST, CLOSE_MOST).min(w);
+    let tall = (wide * CLOSE_SHAPE.1 / CLOSE_SHAPE.0).min(h);
+    let x = busiest(changes.iter().map(|c| c.0), wide, w);
+    let y = busiest(changes.iter().filter(|c| c.0 >= x && c.0 < x + wide).map(|c| c.1), tall, h);
+    Some((x, y, wide, tall))
+}
+
+/// Width and height of one of two pictures that stand next to each other in the film.
+pub const CLOSE_SHAPE: (u32, u32) = (846, 620);
+const CLOSE_LEAST: u32 = 480;
+const CLOSE_MOST: u32 = 640;
+const CLOSE_PAD: u32 = 24;
+
+/// Where a window of `size` holds the most `places`: centred on them when they all fit, else the first best.
+fn busiest(places: impl Iterator<Item = u32>, size: u32, whole: u32) -> u32 {
+    let mut counts = vec![0_u64; whole as usize];
+    for place in places {
+        counts[place as usize] += 1;
+    }
+    let first = u32::try_from(counts.iter().position(|c| *c > 0).unwrap_or(0)).unwrap_or(0);
+    let last = u32::try_from(counts.iter().rposition(|c| *c > 0).unwrap_or(0)).unwrap_or(0);
+    let most = whole - size;
+    if last - first + 2 * CLOSE_PAD <= size {
+        return u32::midpoint(first, last).saturating_sub(size / 2).min(most);
+    }
+    let held = |from: u32| counts[from as usize..(from + size) as usize].iter().sum::<u64>();
+    let best = (0..=most).map(held).max().unwrap_or(0);
+    let start = (0..=most).rev().find(|from| *from <= first && held(*from) == best).or_else(|| (0..=most).find(|from| held(*from) == best));
+    let start = start.unwrap_or(0);
+    if start == first { start.saturating_sub(CLOSE_PAD) } else { start }
+}
+
 /// The part of the screen around every changed area, wide enough to see what is around it and shaped like
 /// a 16:9 screen, so before and after can be shown large next to each other.
 #[must_use]
@@ -180,6 +224,28 @@ mod tests {
 
     fn screen(paint: impl Fn(u32, u32) -> bool) -> RgbImage {
         RgbImage::from_fn(200, 100, |x, y| if paint(x, y) { Rgb([0, 0, 0]) } else { Rgb([250, 250, 250]) })
+    }
+
+    #[test]
+    fn a_closeup_holds_what_changed_and_stays_on_the_screen() {
+        let blank = RgbImage::from_pixel(1280, 720, Rgb([250, 250, 250]));
+        let dark = |boxes: &[(u32, u32, u32, u32)]| {
+            let mut screen = blank.clone();
+            for (left, top, wide, tall) in boxes {
+                for (x, y) in (*left..left + wide).flat_map(|x| (*top..top + tall).map(move |y| (x, y))) {
+                    screen.put_pixel(x, y, Rgb([0, 0, 0]));
+                }
+            }
+            screen
+        };
+        assert_eq!(closeup(&blank, &blank), None);
+        for (left, top, wide, tall) in [(0, 0, 20, 20), (1260, 700, 20, 20), (600, 300, 100, 40)] {
+            let (x, y, w, h) = closeup(&blank, &dark(&[(left, top, wide, tall)])).unwrap();
+            assert!(x <= left && y <= top && x + w >= left + wide && y + h >= top + tall, "{x} {y} {w} {h}");
+            assert!(x + w <= 1280 && y + h <= 720 && w == CLOSE_LEAST, "{x} {y} {w} {h}");
+        }
+        let (x, _, w, _) = closeup(&blank, &dark(&[(10, 300, 10, 10), (900, 300, 200, 60)])).unwrap();
+        assert!(x <= 900 && x + w >= 1100, "the larger change is in the picture");
     }
 
     #[test]
