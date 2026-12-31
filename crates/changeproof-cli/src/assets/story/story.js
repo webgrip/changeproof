@@ -29,14 +29,23 @@
       string ? `<span class="s">${string}</span>` : word ? `<span class="k">${word}</span>` : `<span class="f">${call}</span>`);
   const ready = [];
 
-  const replayer = (root, { changes }) => {
+  const withFiles = ({ changes, files = {} }) => {
+    const found = Object.entries(files);
+    return found.length ? JSON.parse(found.reduce((json, [address, data]) => json.replaceAll(address, data), JSON.stringify(changes))) : changes;
+  };
+
+  const replayer = (root, replay) => {
+    const changes = withFiles(replay);
     const size = changes.find((c) => c.type === 4).data;
     css(root, { width: `${size.width}px`, height: `${size.height}px` });
     const player = new rrweb.Replayer(changes, { root, mouseTail: false, showWarning: false, skipInactive: false, triggerFocus: false, insertStyleRules: ['x-pw-glass { display: none !important }', '*, *::before, *::after { transition: none !important; animation: none !important }'] });
+    player.iframe.style.colorScheme = replay.dark ? 'dark' : 'light';
     let drawn = -1;
     const show = (ms) => {
       const due = changes.filter((change) => change.timestamp <= ms).length;
       if (due === drawn) return;
+      const scrolls = changes.slice(due < drawn ? 0 : Math.max(drawn, 0), due).filter((c) => c.type === 3 && c.data.source === 3).slice(-3);
+      for (const { timestamp } of scrolls) if (timestamp > 1) player.pause(timestamp - 1);
       drawn = due;
       player.pause(Math.max(1, ms + 1));
       if (player.iframe.contentDocument.readyState === 'loading') player.iframe.contentDocument.close();
@@ -58,21 +67,31 @@
     return best.inside ?? nodes;
   };
 
-  const changedArea = ({ player, show, size }, replay, checked) => {
+  const settled = async ({ player }) => {
+    const page = player.iframe.contentDocument;
+    await Promise.allSettled([...page.fonts].map((font) => font.load()));
+  };
+
+  const changedArea = async ({ player, show, size }, replay, checked) => {
     const since = replay.clicks.at(-1)?.t ?? 0;
     const ids = replay.changes
       .filter((c) => c.type === 3 && c.data.source === 0 && c.timestamp >= since * 1000)
       .flatMap(({ data }) => [...data.texts.map((x) => x.id), ...data.adds.map((x) => x.node.id)]);
+    const scrolled = replay.changes.findLast((c) => c.type === 3 && c.data.source === 3)?.timestamp ?? 1;
+    show(scrolled - 1);
+    await settled({ player });
     show(replay.length * 1000 + 1000);
+    await settled({ player });
+    const inView = (b) => b.width > 1 && b.height > 1 && b.right > 0 && b.bottom > 0 && b.left < size.width && b.top < size.height;
     const nodes = ids
       .map((id) => player.getMirror().getNode(id))
       .map((node) => (node?.nodeType === 3 ? node.parentElement : node))
-      .filter((node) => node?.isConnected && node.nodeType === 1 && !node.closest('x-pw-glass, head'));
-    const said = (text) => text.replace(/\s+/g, ' ').trim();
-    const named = nodes.filter((node) => { const text = said(node.innerText ?? ''); return text && said(checked).includes(text); });
-    const boxes = (named.length ? named.slice(-1) : together(nodes, size))
-      .map((node) => node.getBoundingClientRect())
-      .filter((b) => b.width > 1 && b.height > 1 && b.right > 0 && b.bottom > 0 && b.left < size.width && b.top < size.height);
+      .filter((node) => node?.isConnected && node.nodeType === 1 && !node.closest('x-pw-glass, head') && inView(node.getBoundingClientRect()));
+    const said = (text) => (text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const wanted = said(checked);
+    const named = nodes.map((node) => ({ node, text: said(node.textContent) })).filter(({ text }) => text.length > 1 && wanted.includes(text) && (/\d/.test(text) || text.length * 3 >= wanted.length)).reduce((best, one) => (one.text.length >= (best?.text.length ?? 0) ? one : best), null);
+    const boxes = (named ? [named.node] : together(nodes, size))
+      .map((node) => node.getBoundingClientRect());
     show(0);
     if (!boxes.length) return null;
     const left = Math.max(0, Math.min(...boxes.map((b) => b.left)));
@@ -86,13 +105,20 @@
     const film = h('div', 'film', frame);
     const kept = replayer(film, replay);
     const { size, show } = kept;
-    const area = changedArea(kept, replay, checked);
-    const mark = area && h('div', 'mark', film);
-    if (mark) css(mark, { left: `${area[0] - 5}px`, top: `${area[1] - 5}px`, width: `${area[2] + 10}px`, height: `${area[3] + 10}px`, borderColor: `var(--${good ? 'good' : 'bad'})` });
+    let area = null, mark = null, near = 1;
     const rings = replay.clicks.map((click) => ({ click, e: h('div', 'ring', frame) }));
     const hand = h('div', 'hand', frame, HAND);
     const K = Math.min(W / size.width, H / size.height);
-    const near = area ? clamp(Math.min((W * 0.62) / (area[2] * K), (H * 0.7) / (area[3] * K)), 1, 1.6) : 1;
+    ready.push(changedArea(kept, replay, checked).then(async (found) => {
+      area = found;
+      if (area) {
+        near = clamp(Math.min((W * 0.9) / (area[2] * K), (H * 0.7) / (area[3] * K)), 1, 1.6);
+        mark = h('div', 'mark', film);
+        css(mark, { opacity: 0 });
+        css(mark, { left: `${area[0] - 5}px`, top: `${area[1] - 5}px`, width: `${area[2] + 10}px`, height: `${area[3] + 10}px`, borderColor: `var(--${good ? 'good' : 'bad'})` });
+      }
+      await settled(kept);
+    }));
     return (t, verdict, close) => {
       show(t * 1000);
       const q = area ? smooth(close) : 0;
@@ -135,6 +161,11 @@
     };
   };
 
+  const callsOf = (replay) => {
+    const first = replay.clicks[0]?.t ?? Infinity;
+    return replay.calls.map((call, i) => ({ call, i })).filter(({ call }) => call.t >= first - 0.05 || !call.label.startsWith('GET '));
+  };
+
   const railOf = (root, scene, replay) => {
     const e = h('div', 'rail', root);
     h('div', 'kicker', e, plain(STORY.ticket ? `Ticket ${STORY.ticket}` : say('The change', 'De wijziging')));
@@ -150,12 +181,12 @@
     });
     if (scene.was) h('div', 'was', e, `<b>${say('Before', 'Eerst')}</b>${plain(scene.was)}`);
     const room = scene.was ? 2 : 3;
-    const from = Math.max(0, replay.calls.length - room);
-    if (replay.calls.length) h('div', 'kicker', e, say('What is sent', 'Wat er verstuurd wordt'));
-    const cards = replay.calls.map((call, i) => {
+    const calls = callsOf(replay);
+    if (calls.length) h('div', 'kicker', e, say('What is sent', 'Wat er verstuurd wordt'));
+    const cards = calls.map(({ call, i }, n) => {
       const card = h('div', 'call', e, `<b>${plain(call.label.length > 25 ? `${call.label.slice(0, 24)}…` : call.label)}</b>`);
       card.dataset.call = i;
-      card.hidden = i < from;
+      card.hidden = n < calls.length - room;
       for (const [, value] of call.headers) h('em', '', card, plain(value.slice(0, 4)));
       const answer = h('p', call.lost ? 'lost' : '', card, call.lost ? say('answer lost', 'antwoord kwijt') : `<code>${call.status ?? ''}</code>${plain(short(call.body))}`);
       return { card, answer, call };
@@ -189,7 +220,7 @@
     take(root, scene) {
       const replay = REPLAYS[scene.replay];
       const rail = railOf(root, scene, replay);
-      const paint = shopWindow(h('div', 'window', root), replay, 1248, 702, scene.good, scene.lines.at(-1).text);
+      const paint = shopWindow(h('div', 'window', root), replay, 1248, 702, scene.good, scene.checks);
       const seen = h('div', 'seen', root, scene.good ? TICK : CROSS);
       if (!scene.good) seen.style.background = 'var(--bad)';
       const chips = scene.pieces.filter((p) => p.faster).map((p) => ({ p, e: h('div', 'faster', root, plain(p.faster)) }));
@@ -342,10 +373,10 @@
 
     const momentsOf = (scene) => {
       if (scene.kind !== 'take') return scene.lines.map(({ at, text }) => ({ t: scene.start + at + 0.6, text }));
-      const { clicks, calls } = REPLAYS[scene.replay];
+      const { clicks } = REPLAYS[scene.replay];
       return [
         ...clicks.map((c) => ({ t: scene.start + toScene(scene, c.t), text: c.name ? `${say('Click', 'Klik op')} “${c.name}”` : say('Click', 'Klik') })),
-        ...calls.flatMap((c, i) => (c.end == null ? [] : [{ t: scene.start + toScene(scene, c.end), text: c.lost ? say('Answer lost', 'Antwoord kwijt') : `${c.label.slice(0, 32)} → ${c.status}`, call: [scene.replay, i] }])),
+        ...callsOf(REPLAYS[scene.replay]).flatMap(({ call: c, i }) => (c.end == null ? [] : [{ t: scene.start + toScene(scene, c.end), text: c.lost ? say('Answer lost', 'Antwoord kwijt') : `${c.label.slice(0, 32)} → ${c.status}`, call: [scene.replay, i] }])),
         { t: scene.start + scene.verdict + 0.4, text: scene.good ? say('Checked, and right', 'Nagekeken en goed') : scene.lines.at(-1).text },
       ].sort((a, b) => a.t - b.t);
     };
@@ -439,7 +470,7 @@
       if (!String(getSelection())) film.toggle();
     });
 
-    const twins = Object.keys(REPLAYS).filter((p) => p.startsWith('after/') && REPLAYS[p.replace('after/', 'before/')] && REPLAYS[p].clicks.length && REPLAYS[p.replace('after/', 'before/')].clicks.length);
+    const twins = Object.keys(REPLAYS).filter((p) => p.startsWith('after/') && REPLAYS[p.replace('after/', 'before/')]);
     const titleOf = (path) => { const s = STORY.scenes.find((x) => x.replay === path); return s ? STORY.criteria[s.criterion].text : path; };
     $('tab-compare').hidden = !twins.length;
     for (const path of twins) $('which').append(new Option(titleOf(path), path));
@@ -449,7 +480,7 @@
       const after = $('which').value;
       const both = [after.replace('after/', 'before/'), after];
       const LEAD = 0.6;
-      const shift = both.map((p) => REPLAYS[p].clicks[0].t - LEAD);
+      const shift = both.map((p) => (both.every((q) => REPLAYS[q].clicks.length) ? REPLAYS[p].clicks[0].t : REPLAYS[p].steps[0].end) - LEAD);
       span = Math.max(...both.map((p, i) => REPLAYS[p].length - shift[i])) + 0.5;
       $('seek2').max = span;
       $('sides').replaceChildren();
@@ -460,7 +491,7 @@
         const shop = h('div', 'shop', side), inner = h('div', '', shop);
         const paint = shopWindow(inner, replay, 800, 540, !failed, replay.steps.map((s) => s.text).join(' '));
         const calls = h('div', 'calls', side);
-        const rows = replay.calls.map((call, n) => {
+        const rows = callsOf(replay).map(({ call, i: n }) => {
           const b = h('button', '', calls, `<span>${plain(call.label)}</span><u></u><b>${call.lost ? '×' : plain(short(call.body) || String(call.status ?? ''))}</b>`);
           const from = call.t - shift[i], until = (call.end ?? replay.length) - shift[i];
           const [label, bar, answer] = b.children;
@@ -477,6 +508,7 @@
       return (t) => { paints.forEach((paint) => paint(t)); $('seek2').value = t; $('time2').textContent = `${t.toFixed(1)} s`; };
     };
     let paintPair = null;
+    const begin = () => Promise.all(ready).then(() => { if (!$('compare').hidden) { pair.go(0); pair.start(); } });
     const open = (compare) => {
       film.stop();
       $('film').hidden = compare;
@@ -487,11 +519,10 @@
         document.body.className = 'g-before';
         paintPair ??= build();
         pair ??= player({ button: $('play2'), end: () => span, rate: $('rate2'), draw: (t) => paintPair(t) });
-        pair.go(0);
-        pair.start();
+        begin();
       } else { pair?.stop(); chapter = -1; draw(film.at()); }
     };
-    $('which').addEventListener('change', () => { pair.stop(); paintPair = build(); pair.go(0); pair.start(); });
+    $('which').addEventListener('change', () => { pair.stop(); paintPair = build(); begin(); });
     $('play2').addEventListener('click', () => pair.toggle());
     $('seek2').addEventListener('input', () => { const to = Number($('seek2').value); pair.stop(); pair.go(to); });
     $('tab-film').addEventListener('click', () => open(false));

@@ -25,6 +25,7 @@ nav:
       - "Trial on ploeg#719 (2026-12-30)": research/2026-12-30-trial-on-ploeg-pr-719.md
       - "Trials on three Ploeg fixes (2026-12-30)": research/2026-12-30-trials-on-three-ploeg-fixes.md
       - "Trial on unfold#826 (2026-12-30)": research/2026-12-30-trial-on-unfold-pr-826.md
+      - "Trial on unfold#967 (2026-12-31)": research/2026-12-31-trial-on-unfold-pr-967.md
       - "What makes a change film clear (2026-12-30)": research/2026-12-30-what-makes-a-change-film-clear.md
   - Decisions:
       - Index: adrs/README.md

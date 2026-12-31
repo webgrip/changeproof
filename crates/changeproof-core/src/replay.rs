@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -14,6 +16,12 @@ pub struct Replay {
     pub clicks: Vec<Click>,
     pub steps: Vec<Span>,
     pub length: f64,
+    /// Fonts and pictures the page loaded, by address, as data addresses, so the replay needs no network.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+    /// Whether the page was told that the reader prefers dark.
+    #[serde(default)]
+    pub dark: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,6 +62,8 @@ pub struct Span {
 struct Raw {
     changes: Vec<Value>,
     calls: Vec<RawCall>,
+    #[serde(default)]
+    files: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -89,10 +99,15 @@ pub fn from_recorder(json: &str, steps: &[TestStep]) -> Result<Replay, String> {
     let at = |t: f64| round(((t - zero) / 1000.0).max(0.0));
     let mut changes = Vec::new();
     let mut clicks = Vec::new();
+    let page = |c: &&Value| c["data"]["tag"] == "page";
+    let dark = raw.changes.iter().rfind(page).is_some_and(|c| c["data"]["payload"]["dark"] == true);
     for mut change in raw.changes.into_iter().skip(first) {
         let t = stamp(&change);
         if change["type"].as_u64() == Some(CUSTOM) {
             let p = &change["data"]["payload"];
+            if change["data"]["tag"] != "click" {
+                continue;
+            }
             let number = |v: &Value| v.as_f64().unwrap_or_default();
             clicks.push(Click {
                 t: at(t),
@@ -132,7 +147,7 @@ pub fn from_recorder(json: &str, steps: &[TestStep]) -> Result<Replay, String> {
     let last_change = changes.last().and_then(|c| c["timestamp"].as_f64()).unwrap_or_default() / 1000.0;
     let last_answer = calls.iter().filter_map(|c| c.end).fold(last_change, f64::max);
     let length = round(steps.iter().map(|s| s.end).fold(last_answer, f64::max) + REST);
-    Ok(Replay { changes, calls, clicks, steps, length })
+    Ok(Replay { changes, calls, clicks, steps, length, files: raw.files, dark })
 }
 
 fn round(seconds: f64) -> f64 {
@@ -144,12 +159,13 @@ mod tests {
     use super::*;
 
     const RAW: &str = r#"{"changes":[
+      {"type":5,"data":{"tag":"page","payload":{"dark":true}},"timestamp":999},
       {"type":4,"data":{"href":"about:blank"},"timestamp":1000},
       {"type":4,"data":{"href":"http://localhost/"},"timestamp":1500},
       {"type":2,"data":{},"timestamp":1510},
       {"type":5,"data":{"tag":"click","payload":{"x":10,"y":20,"box":[1,2,3,4],"name":"Add"}},"timestamp":2500},
       {"type":3,"data":{},"timestamp":2600}],
-     "calls":[{"t":1400,"method":"GET","path":"/early"},{"t":2550,"end":2590,"method":"GET","path":"/api","status":200,"body":"{}"}]}"#;
+     "files":{"http://localhost/a.woff2":"data:font/woff2;base64,AA=="},"calls":[{"t":1400,"method":"GET","path":"/early"},{"t":2550,"end":2590,"method":"GET","path":"/api","status":200,"body":"{}"}]}"#;
 
     #[test]
     fn everything_is_timed_from_the_first_real_page() {
@@ -161,6 +177,7 @@ mod tests {
         assert_eq!(replay.changes.len(), 3);
         assert_eq!(replay.changes[0]["timestamp"], 0.0);
         assert_eq!((replay.clicks[0].t, replay.clicks[0].name.as_str()), (1.0, "Add"));
+        assert_eq!((replay.clicks.len(), replay.dark, replay.files.len()), (1, true, 1));
         assert_eq!((replay.steps[0].start, replay.steps[0].end), (0.0, 0.1));
         assert_eq!((replay.steps[1].outcome, replay.length), (Outcome::Failed, 3.7));
         assert_eq!(replay.calls.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["GET /api"]);

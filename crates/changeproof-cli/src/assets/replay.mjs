@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const LONGEST_BODY = 4000;
+const LARGEST_FILE = 400_000;
 const SHOWN_HEADERS = ['idempotency-key', 'if-match', 'if-none-match'];
 
 const start = (settings) => {
@@ -16,6 +17,7 @@ const start = (settings) => {
     blockSelector: 'x-pw-glass',
     ...(settings.mask.length ? { maskTextSelector: settings.mask.join(','), maskAllInputs: true } : {}),
   });
+  keep(JSON.stringify({ type: 5, timestamp: Date.now(), data: { tag: 'page', payload: { dark: matchMedia('(prefers-color-scheme: dark)').matches } } }));
   addEventListener('click', (event) => {
     const box = event.target.getBoundingClientRect();
     const name = settings.mask.length && event.target.closest(settings.mask.join(',')) ? '' : (event.target.innerText ?? '').trim().slice(0, 60);
@@ -57,6 +59,14 @@ export function keepReplays(settings) {
         return context;
       }
       info.attachments.push({ name: 'changeproof-replay', path: file, contentType: 'application/json' });
+      const files = {};
+      const keepFile = async (response) => {
+        const kind = response.request().resourceType();
+        if (kind !== 'font' && (kind !== 'image' || settings.mask.length)) return;
+        const body = await response.body().catch(() => null);
+        const type = (response.headers()['content-type'] ?? '').split(';')[0] || (kind === 'font' ? 'font/woff2' : '');
+        if (response.ok() && body?.length && body.length <= LARGEST_FILE && type) files[response.url()] = `data:${type};base64,${body.toString('base64')}`;
+      };
       const open = new Map();
       let closing = false;
       const close = context.close;
@@ -78,7 +88,7 @@ export function keepReplays(settings) {
       });
       context.on('response', async (response) => {
         const call = open.get(response.request());
-        if (!call) return;
+        if (!call) return keepFile(response);
         Object.assign(call, { end: Date.now(), status: response.status() });
         if (!settings.mask.length && /json|text/.test(response.headers()['content-type'] ?? '')) {
           call.body = (await response.text().catch(() => '')).slice(0, LONGEST_BODY);
@@ -86,7 +96,7 @@ export function keepReplays(settings) {
       });
       const save = () => {
         fs.mkdirSync(settings.replays, { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ changes, calls }));
+        fs.writeFileSync(file, JSON.stringify({ changes, calls, files }));
       };
       context.on('close', save);
       return context;

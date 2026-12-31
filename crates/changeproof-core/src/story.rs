@@ -14,6 +14,12 @@ use crate::verdict::{Judged, Verdict, judge};
 
 /// Seconds between the end of a spoken sentence and what follows it.
 const BREATH: f64 = 0.35;
+/// Seconds of a test's opening that are played: before the first click a page only loads.
+const OPENING: f64 = 0.5;
+/// Seconds a page may still need to show what a step did.
+const SETTLE: f64 = 0.3;
+/// Letters of what a page showed that fit in a sentence.
+const QUOTED: usize = 48;
 /// Seconds a wait for something that never came takes in the film.
 const WAIT: f64 = 1.2;
 
@@ -79,6 +85,8 @@ pub struct Take {
     /// When the verdict falls, in seconds into the scene.
     pub verdict: f64,
     pub good: bool,
+    /// The words the verdict rests on, in full, to find the place on the page to mark.
+    pub checks: String,
     /// What the old code did with this criterion, when no scene shows it.
     pub was: Option<String>,
 }
@@ -172,8 +180,7 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
         (j.before?.outcome == Outcome::Failed).then_some((i, *j, path, replay))
     });
     if let Some((i, j, path, replay)) = opening {
-        let failure = words.failure(j.before.and_then(|b| b.detail.as_deref()).unwrap_or_default());
-        scenes.push(teller.problem(i, path, replay, &failure));
+        scenes.push(teller.problem(i, path, replay, j.before.and_then(|b| b.detail.as_deref()).unwrap_or_default()));
         shown_failure = Some(i);
         if let Some((_, now)) = replay_of(j.after, from) {
             scenes.extend(teller.cause(replay, now));
@@ -275,7 +282,8 @@ impl Teller<'_> {
         Scene { start: 0.0, seconds: round(seconds), chip: chip.to_owned(), criterion, done: Vec::new(), lines, what }
     }
 
-    fn problem(&self, criterion: usize, path: &str, replay: &Replay, failure: &str) -> Scene {
+    fn problem(&self, criterion: usize, path: &str, replay: &Replay, detail: &str) -> Scene {
+        let failure = &self.words.failure(detail);
         let failing = replay.steps.iter().position(|s| s.outcome == Outcome::Failed).unwrap_or(replay.steps.len() - 1);
         let why = if self.from.about.why.is_empty() { &self.from.about.title } else { &self.from.about.why };
         let mut pieces = Vec::new();
@@ -283,29 +291,35 @@ impl Teller<'_> {
         for k in 0..failing {
             at = self.piece(&mut pieces, replay, k, at, 0.4, 2.4);
         }
-        let late = round((self.needs(why) - at).max(0.0) / 2.0);
+        let late = if replay.clicks.is_empty() { 0.0 } else { round((self.needs(why) - at).max(0.0) / 2.0) };
         for piece in &mut pieces {
             piece.at = round(piece.at + late);
         }
         at = (at + late).max(self.needs(why));
         let verdict = round(at + 0.3);
         let wait = &replay.steps[failing];
-        let took = wait.end - wait.start;
+        let from = pieces.last().map_or(wait.start, |p| p.to.max(wait.start)).min(wait.end);
+        let took = wait.end - from;
         let play = took.clamp(0.1, WAIT);
-        pieces.push(Piece { at: round(at), from: wait.start, to: wait.end, play: round(play), faster: self.words.faster(took / play) });
+        pieces.push(Piece { at: round(at), from, to: wait.end, play: round(play), faster: self.words.faster(took / play) });
         let lines = vec![Line { at: 0.0, text: why.clone() }, Line { at: round(at), text: failure.to_owned() }];
         let seconds = at + self.needs(failure).max(play) + 0.6;
-        let take = Take { replay: path.to_owned(), side: Side::Before, pieces, verdict, good: false, was: None };
+        let take = Take { replay: path.to_owned(), side: Side::Before, pieces, verdict, good: false, checks: detail.to_owned(), was: None };
         Self::scene(self.words.before(), Some(criterion), seconds, lines, What::Take(take))
     }
 
     /// Adds the stretch of step `k`, at least `least` and at most `most` seconds, and returns when it ends.
     fn piece(&self, pieces: &mut Vec<Piece>, replay: &Replay, k: usize, at: f64, least: f64, most: f64) -> f64 {
         let step = &replay.steps[k];
-        let to = replay.steps.get(k + 1).map_or(replay.length, |next| next.start).max(step.end);
-        let took = to - step.start;
+        let click = |after: f64| replay.clicks.iter().map(|c| c.t).find(|t| *t >= after);
+        let ends = replay.steps.get(k + 1).map_or(replay.length, |next| next.start).max(step.end);
+        let settled = (ends + SETTLE).min(replay.length).min(click(ends).map_or(f64::MAX, |t| t - 0.05));
+        let opens = if pieces.is_empty() && click(0.0).is_none_or(|t| t > step.end) { step.end - OPENING } else { 0.0 };
+        let from = pieces.last().map_or(0.0, |p| p.to).max(step.start).max(opens);
+        let to = settled.max(ends).max(from);
+        let took = to - from;
         let play = took.min(most);
-        pieces.push(Piece { at: round(at), from: step.start, to, play: round(play), faster: self.words.faster(took / play.max(0.01)) });
+        pieces.push(Piece { at: round(at), from, to, play: round(play), faster: self.words.faster(took / play.max(0.01)) });
         at + play.max(least)
     }
 
@@ -321,8 +335,10 @@ impl Teller<'_> {
             at = self.piece(&mut pieces, replay, k, at, needs, needs + 0.8);
         }
         let good = judged.verdict != Verdict::Broken;
+        let mut checks = replay.steps.last().map(|s| s.text.clone()).unwrap_or_default();
         if !good {
-            let failure = self.words.failure(judged.after.and_then(|a| a.detail.as_deref()).unwrap_or_default());
+            judged.after.and_then(|a| a.detail.as_deref()).unwrap_or_default().clone_into(&mut checks);
+            let failure = self.words.failure(&checks);
             verdict = at;
             lines.push(Line { at: round(at), text: failure.clone() });
             at += self.needs(&failure);
@@ -330,7 +346,7 @@ impl Teller<'_> {
         let seconds = at.max(verdict + 1.2) + 0.4;
         let was = was.map(|w| self.words.failure(w));
         let chip = if row.result == "not_shown" { self.words.still_wrong() } else { self.words.after() };
-        let take = Take { replay: path.to_owned(), side: Side::After, pieces, verdict: round(verdict), good, was };
+        let take = Take { replay: path.to_owned(), side: Side::After, pieces, verdict: round(verdict), good, checks, was };
         Self::scene(chip, Some(criterion), seconds, lines, What::Take(take))
     }
 
@@ -377,7 +393,7 @@ impl Teller<'_> {
         let (lines, needs) = self.lines(vec![says], 0.6);
         let reading: f64 = notes.iter().map(|n| reading_seconds(&n.text)).sum();
         let what = What::Code { file: excerpt.file.clone(), rows: excerpt.lines.clone(), notes };
-        Self::scene(self.words.code(), None, needs.max(reading + 1.4).max(3.6), lines, what)
+        Self::scene(self.words.code(pattern.is_some()), None, needs.max(reading + 1.4).max(3.6), lines, what)
     }
 
     fn answer(&self, criterion: usize, row: &Criterion, judged: &Judged<'_>) -> Option<Scene> {
@@ -503,8 +519,8 @@ impl Words {
         self.pick("The cause", "De oorzaak")
     }
 
-    fn code(self) -> &'static str {
-        self.pick("The fix", "De oplossing")
+    fn code(self, fixes: bool) -> &'static str {
+        if fixes { self.pick("The fix", "De oplossing") } else { self.pick("The code", "De code") }
     }
 
     fn pattern(self) -> &'static str {
@@ -580,8 +596,9 @@ impl Words {
                 Language::Nl => format!("Hier hoort {wanted} te staan, maar het is leeg"),
             };
         }
+        let detail = quoted(detail);
         let text = match self.language {
-            Language::En => detail.to_owned(),
+            Language::En => detail,
             Language::Nl => detail
                 .replace("expected ", "verwacht ")
                 .replace("the page never showed ", "de pagina toonde nooit ")
@@ -593,6 +610,26 @@ impl Words {
             |c| c.to_uppercase().collect::<String>() + letters.as_str(),
         )
     }
+}
+
+/// The detail with every long quote cut off, so that the sentence can be read in one go.
+fn quoted(detail: &str) -> String {
+    let mut parts = detail.split('“');
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (quote, rest) = part.split_once('”').unwrap_or((part, ""));
+        let short: String = quote.chars().take(QUOTED).collect();
+        text.push('“');
+        if short.len() < quote.len() {
+            text.push_str(short.rsplit_once(' ').map_or(short.as_str(), |(whole, _)| whole).trim_end());
+            text.push('…');
+        } else {
+            text.push_str(quote);
+        }
+        text.push('”');
+        text.push_str(rest);
+    }
+    text
 }
 
 fn lower_first(text: &str) -> String {
@@ -666,7 +703,7 @@ mod tests {
     fn a_change_is_told_as_problem_cause_code_proof_and_result() {
         let story = told(&Film::default(), &BTreeMap::new(), &both()).unwrap();
         let chips: Vec<&str> = story.scenes.iter().map(|s| s.chip.as_str()).collect();
-        assert_eq!(chips, ["Before", "The cause", "The fix", "Now", "Done"]);
+        assert_eq!(chips, ["Before", "The cause", "The code", "Now", "Done"]);
         assert_eq!(story.scenes[0].lines.last().unwrap().text, "Expected “1”, the page showed “2”");
         let What::Cause { rows } = &story.scenes[1].what else { panic!("no cause") };
         assert_eq!(rows[1].header.as_deref(), Some("Idempotency-Key"));
@@ -694,6 +731,25 @@ mod tests {
             }
         }
         assert!((story.seconds - clock).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_long_quote_is_cut_in_the_film_and_kept_for_the_mark() {
+        let long = format!("expected “ready”, the page showed “{}”", "word ".repeat(20).trim_end());
+        let said = Words { language: Language::En }.failure(&long);
+        assert!(said.starts_with("Expected “ready”, the page showed “word word") && said.ends_with("…”"), "{said}");
+        assert!(said.chars().count() < 90, "{said}");
+    }
+
+    #[test]
+    fn a_page_that_loads_is_skipped_and_gets_a_moment_to_show_what_a_step_did() {
+        let mut slow = both();
+        let after = slow.get_mut("after/web/one.replay.json").unwrap();
+        after.steps[0].end = 1.0;
+        let story = told(&Film::default(), &BTreeMap::new(), &slow).unwrap();
+        let What::Take(take) = &story.scenes[3].what else { panic!("no take") };
+        assert_eq!((take.pieces[0].from, take.pieces[0].to), (0.5, 1.3));
+        assert_eq!((take.pieces[1].from, take.pieces[1].to), (1.3, 3.6));
     }
 
     #[test]

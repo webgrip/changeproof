@@ -182,6 +182,10 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     for said in ["Off-by-one error", "server.mjs", "A single item costs what its price says"] {
         assert!(story.contains(said), "{said}\n{story}");
     }
+    let replay = read(&package.join("after/web/specs-the-cart-total-includes-every-item.replay.json"));
+    for kept in ["\"dark\":false", "Add Coffee mug", "GET /api/total"] {
+        assert!(replay.contains(kept), "the replay lost {kept}");
+    }
     assert!(!story.contains("cart.mjs"), "the proof itself is not the change");
     for side in ["before", "after"] {
         assert!(package.join(side).join("web/specs-the-cart-total-includes-every-item.replay.json").exists(), "{side}");
