@@ -637,7 +637,7 @@ pub fn excerpts(diff: &str) -> Vec<Excerpt> {
             (total > 0).then_some((total, file, best))
         })
         .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    scored.sort_by(|a, b| checks(&a.2).cmp(&checks(&b.2)).then_with(|| b.0.cmp(&a.0)).then_with(|| a.1.cmp(&b.1)));
     scored
         .into_iter()
         .take(2)
@@ -647,6 +647,15 @@ pub fn excerpts(diff: &str) -> Vec<Excerpt> {
             Excerpt { file, lines: hunk.into_iter().skip(from).take(16).collect() }
         })
         .collect()
+}
+
+/// Whether the lines a change adds are a test, also when neither its name nor its folder says so.
+fn checks(hunk: &[String]) -> bool {
+    let asserts = |line: &&String| {
+        let code = line[1..].trim_start().trim_start_matches("await ");
+        line.starts_with('+') && (code.starts_with("assert") || code.starts_with("expect("))
+    };
+    hunk.iter().filter(asserts).count() >= 2
 }
 
 /// The problem in a sentence or two: the first paragraph of plain prose, cut after the sentence that
@@ -850,6 +859,30 @@ diff --git a/big.go b/big.go
         assert_eq!(found.iter().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["big.go", "small.go"]);
         assert_eq!(found[0].lines, [" b", " c", " d", "-e", "+E", "+F", "+G", " h"]);
         assert_eq!(excerpts(""), Vec::<Excerpt>::new());
+    }
+
+    #[test]
+    fn a_test_script_comes_after_the_code_it_checks_wherever_it_lives() {
+        let diff = "\
+diff --git a/scripts/browser/feeds.mjs b/scripts/browser/feeds.mjs
+--- a/scripts/browser/feeds.mjs
++++ b/scripts/browser/feeds.mjs
+@@ -1,1 +1,6 @@
+ open();
++type('hello');
++refresh();
++assert.equal(note(), 'hello');
++await expect(page).toBeOpen();
++done();
+diff --git a/src/form.js b/src/form.js
+--- a/src/form.js
++++ b/src/form.js
+@@ -1,1 +1,1 @@
+-clear();
++keep();
+";
+        let found = excerpts(diff);
+        assert_eq!(found.iter().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["src/form.js", "scripts/browser/feeds.mjs"]);
     }
 
     #[test]
