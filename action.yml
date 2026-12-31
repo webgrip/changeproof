@@ -38,6 +38,12 @@ outputs:
   result:
     description: proven, broken, refused or without-proof.
     value: ${{ steps.run.outputs.result }}
+  film-url:
+    description: Where the package with the film is kept, for the comment action.
+    value: ${{ steps.upload.outputs.artifact-url }}
+  page-url:
+    description: Where the page to operate is kept; empty when no browser test has a replay.
+    value: ${{ steps.page.outputs.artifact-url }}
 runs:
   using: composite
   steps:

@@ -1,0 +1,55 @@
+name: changeproof comment
+description: Puts a package that changeproof made in an earlier job on the pull request, without running any of its code.
+branding:
+  icon: message-square
+  color: green
+inputs:
+  version:
+    description: The changeproof release to use, such as v1.4.0, or latest.
+    default: latest
+  artifact:
+    description: The artifact that holds the package.
+    default: changeproof
+  film-url:
+    description: Where the film is kept, the film-url output of the changeproof action.
+    default: ""
+  page-url:
+    description: Where the page to operate is kept, the page-url output of the changeproof action.
+    default: ""
+  media-branch:
+    description: The branch that keeps the pictures of the comments, such as changeproof-pictures. Needs contents write. Empty leaves the picture out.
+    default: ""
+  number:
+    description: The pull request.
+    default: ${{ github.event.pull_request.number }}
+  token:
+    description: A token that may comment on the pull request.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Install changeproof
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        asset="changeproof-x86_64-unknown-linux-gnu.tar.gz"
+        if [ "$VERSION" = "latest" ]; then url="https://github.com/webgrip/changeproof/releases/latest/download/$asset"; else url="https://github.com/webgrip/changeproof/releases/download/$VERSION/$asset"; fi
+        mkdir -p "$RUNNER_TEMP/changeproof-bin"
+        curl -fsSL "$url" | tar xz -C "$RUNNER_TEMP/changeproof-bin"
+        echo "$RUNNER_TEMP/changeproof-bin" >> "$GITHUB_PATH"
+    - name: Fetch the package
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/changeproof
+    - name: Comment on the pull request
+      shell: bash
+      env:
+        CHANGEPROOF_TOKEN: ${{ inputs.token }}
+        NUMBER: ${{ inputs.number }}
+        FILM: ${{ inputs.film-url }}
+        PAGE: ${{ inputs.page-url }}
+        MEDIA_BRANCH: ${{ inputs.media-branch }}
+      run: changeproof publish "$RUNNER_TEMP/changeproof" --forge github --repo "$GITHUB_REPOSITORY" --number "$NUMBER" ${FILM:+--film-url "$FILM"} ${PAGE:+--page-url "$PAGE"} ${MEDIA_BRANCH:+--media-branch "$MEDIA_BRANCH"}

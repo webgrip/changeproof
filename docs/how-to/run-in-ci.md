@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v1
+      - uses: webgrip/changeproof@v2.4.0
 ```
 
 The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
@@ -42,6 +42,45 @@ yet: whether GitHub shows the picture in a private repository, and runs the page
 | `require-all` | `false`: a criterion without proof does not fail the job |
 | `token` | `github.token` |
 
+The job above runs the pull request's own code with a token that may write. To keep those apart, film in a
+read-only job and comment in a second one, which runs only changeproof:
+
+```yaml
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    outputs:
+      film-url: ${{ steps.film.outputs.film-url }}
+      page-url: ${{ steps.film.outputs.page-url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: npx playwright install --with-deps chromium
+      - uses: webgrip/changeproof@v2.4.0
+        id: film
+        with:
+          publish: "false"
+  comment:
+    needs: film
+    if: always() && needs.film.outputs.film-url != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: webgrip/changeproof/comment@v2.4.0
+        with:
+          film-url: ${{ needs.film.outputs.film-url }}
+          page-url: ${{ needs.film.outputs.page-url }}
+          media-branch: changeproof-pictures
+```
+
+A pull request from a fork gets no comment: GitHub gives its jobs a read-only token.
+
 Install what your surfaces need before it: Node and a Playwright browser for `[web]`, Hurl for `[api]`,
 VHS for `[cli]`. ffmpeg and Chrome are on GitHub's Ubuntu runners. Hurl's Linux release is built for
 Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04`.
@@ -50,7 +89,7 @@ Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v1/ci/changeproof.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.4.0/ci/changeproof.gitlab-ci.yml
 ```
 
 The job runs on merge request pipelines in the Playwright image and keeps the package as an artifact.
@@ -63,7 +102,7 @@ Use the GitHub action by its full address, and publish with the Forgejo forge so
 attached to the comment:
 
 ```yaml
-      - uses: https://github.com/webgrip/changeproof@v1
+      - uses: https://github.com/webgrip/changeproof@v2.4.0
         with:
           publish: "false"
       - run: changeproof publish "$RUNNER_TEMP/changeproof" --forge forgejo --repo "$GITHUB_REPOSITORY" --number "${{ github.event.pull_request.number }}"
