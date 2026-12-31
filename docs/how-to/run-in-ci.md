@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.5.1
+      - uses: webgrip/changeproof@v2.5.2
 ```
 
 The action installs the release binary, runs every proof on both sides, keeps the package as an artifact
@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: npx playwright install --with-deps chromium
-      - uses: webgrip/changeproof@v2.5.1
+      - uses: webgrip/changeproof@v2.5.2
         id: film
         with:
           publish: "false"
@@ -72,7 +72,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: webgrip/changeproof/comment@v2.5.1
+      - uses: webgrip/changeproof/comment@v2.5.2
         with:
           film-url: ${{ needs.film.outputs.film-url }}
           page-url: ${{ needs.film.outputs.page-url }}
@@ -113,7 +113,7 @@ Ubuntu 24.04 and does not start on 26.04, so run an `[api]` job on `ubuntu-24.04
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.5.1/ci/changeproof.gitlab-ci.yml
+  - remote: https://raw.githubusercontent.com/webgrip/changeproof/v2.5.2/ci/changeproof.gitlab-ci.yml
 ```
 
 The job runs on merge request pipelines in the Playwright image and keeps the package as an artifact.
@@ -126,7 +126,7 @@ Use the GitHub action by its full address, and publish with the Forgejo forge so
 attached to the comment:
 
 ```yaml
-      - uses: https://github.com/webgrip/changeproof@v2.5.1
+      - uses: https://github.com/webgrip/changeproof@v2.5.2
         with:
           publish: "false"
       - run: changeproof publish "$RUNNER_TEMP/changeproof" --forge forgejo --repo "$GITHUB_REPOSITORY" --number "${{ github.event.pull_request.number }}"

@@ -38,7 +38,7 @@
     const changes = withFiles(replay);
     const size = changes.find((c) => c.type === 4).data;
     css(root, { width: `${size.width}px`, height: `${size.height}px` });
-    const player = new rrweb.Replayer(changes, { root, mouseTail: false, showWarning: false, skipInactive: false, triggerFocus: false, insertStyleRules: ['x-pw-glass { display: none !important }', '*, *::before, *::after { transition: none !important; animation: none !important }'] });
+    const player = new rrweb.Replayer(changes, { root, mouseTail: false, showWarning: false, skipInactive: false, triggerFocus: false, insertStyleRules: ['x-pw-glass { display: none !important }', '*, *::before, *::after { transition: none !important; animation: none !important; text-rendering: geometricPrecision !important }'] });
     player.iframe.style.colorScheme = replay.dark ? 'dark' : 'light';
     let drawn = -1;
     const show = (ms) => {

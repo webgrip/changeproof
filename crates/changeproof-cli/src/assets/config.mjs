@@ -26,6 +26,8 @@ const recorded = {
   timezoneId: 'UTC',
 };
 
+const evenLetters = (use) => (['firefox', 'webkit'].includes(use?.browserName ?? use?.defaultBrowserType) ? [] : ['--font-render-hinting=none']);
+
 export function changeproof(base, settings) {
   keepReplays(settings);
   const own = base?.default ?? base ?? {};
@@ -33,7 +35,7 @@ export function changeproof(base, settings) {
     ...(u ?? {}),
     ...recorded,
     ...(settings.baseURL ? { baseURL: settings.baseURL } : {}),
-    launchOptions: { ...(u?.launchOptions ?? {}), slowMo: settings.slowMo },
+    launchOptions: { ...(u?.launchOptions ?? {}), args: [...(u?.launchOptions?.args ?? []), ...evenLetters(u)], slowMo: settings.slowMo },
   });
   return {
     ...own,

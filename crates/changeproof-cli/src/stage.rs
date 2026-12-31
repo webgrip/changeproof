@@ -295,7 +295,7 @@ impl Browser {
         std::fs::create_dir_all(profile)?;
         let port_file = profile.join("DevToolsActivePort");
         let mut child = Command::new(chrome)
-            .args(["--headless", "--no-sandbox", "--hide-scrollbars", "--disable-gpu", "--force-device-scale-factor=1"])
+            .args(crate::compose::DRAWING)
             .args([
                 "--remote-debugging-port=0",
                 "--no-first-run",
@@ -405,6 +405,26 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_keep_their_own_width_so_small_text_is_not_spaced_out() {
+        let Ok(chrome) = crate::compose::chrome() else {
+            eprintln!("skipped: no Chromium");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let page = dir.path().join("page.html");
+        let text = "Post a note for everyone";
+        let html = format!(
+            "<style>@font-face {{ font-family: Sans; src: url(data:font/woff2;base64,{}) }} span {{ font: 14px Sans }}</style><span>{text}</span><br><span style=\"font-size: 140px; white-space: nowrap\">{text}</span><script>window.ready = document.fonts.ready</script>",
+            STANDARD.encode(MONO)
+        );
+        std::fs::write(&page, html).unwrap();
+        let mut browser = Browser::open(&chrome, &dir.path().join("profile"), &page).unwrap();
+        let widths = browser.evaluate("[...document.querySelectorAll('span')].map((s) => s.getBoundingClientRect().width)").unwrap();
+        let (small, large) = (widths[0].as_f64().unwrap(), widths[1].as_f64().unwrap());
+        assert!((small * 10.0 - large).abs() < large * 0.005, "14px: {small}, 140px: {large}");
+    }
 
     #[test]
     fn text_from_the_change_cannot_leave_its_script() {

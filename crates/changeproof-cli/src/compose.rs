@@ -333,6 +333,11 @@ fn grab(media: &Path, at: f64, png: &Path) -> Result<image::RgbImage> {
     Ok(image::open(png).with_context(|| format!("cannot read {}", png.display()))?.to_rgb8())
 }
 
+/// How Chromium draws a film. Without the last flag a Linux Chromium puts every letter on a whole pixel, which leaves
+/// uneven gaps in small text once the film enlarges it.
+pub const DRAWING: [&str; 6] =
+    ["--headless", "--no-sandbox", "--hide-scrollbars", "--disable-gpu", "--force-device-scale-factor=1", "--font-render-hinting=none"];
+
 /// Draws every page, four at a time.
 fn draw_all(chrome: &Path, drawings: &[Drawing]) -> Result<()> {
     let chunks: Vec<&[Drawing]> = drawings.chunks(drawings.len().div_ceil(4).max(1)).collect();
@@ -347,7 +352,7 @@ fn draw(chrome: &Path, drawing: &Drawing) -> Result<()> {
     let page = drawing.png.with_extension("html");
     std::fs::write(&page, &drawing.html)?;
     let output = Command::new(chrome)
-        .args(["--headless", "--no-sandbox", "--hide-scrollbars", "--disable-gpu", "--force-device-scale-factor=1"])
+        .args(DRAWING)
         .arg("--default-background-color=00000000")
         .arg(format!("--window-size={},{}", drawing.w, drawing.h))
         .arg(format!("--screenshot={}", drawing.png.display()))
