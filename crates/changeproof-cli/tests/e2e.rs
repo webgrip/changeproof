@@ -127,20 +127,16 @@ fn a_fix_that_does_not_work_is_broken_fails_the_run_and_is_filmed_failing() {
     assert!(out.path().join("p/film-sheet.png").exists());
 }
 
-fn web_tools_present() -> bool {
+fn web_tools_present(tools: &[(&str, &str)]) -> bool {
     let has = |tool: &str, arg: &str| Command::new(tool).arg(arg).output().is_ok_and(|o| o.status.success());
-    let missing: Vec<&str> = [("npm", "--version"), ("hurl", "--version"), ("ffmpeg", "-version")]
-        .into_iter()
-        .filter(|(tool, arg)| !has(tool, arg))
-        .map(|(tool, _)| tool)
-        .collect();
+    let missing: Vec<&str> = tools.iter().filter(|(tool, arg)| !has(tool, arg)).map(|(tool, _)| *tool).collect();
     assert!(missing.is_empty() || std::env::var_os("CHANGEPROOF_E2E").is_none(), "CHANGEPROOF_E2E is set, but {missing:?} cannot run");
     missing.is_empty()
 }
 
 #[test]
 fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
-    if !web_tools_present() {
+    if !web_tools_present(&[("npm", "--version"), ("hurl", "--version"), ("ffmpeg", "-version")]) {
         return;
     }
     let shop = shop_or("web-cart");
@@ -184,6 +180,63 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     let seconds = film_seconds(&package.join("proof.mp4"));
     assert!((15.0..50.0).contains(&seconds), "the film takes {seconds} s");
 }
+
+#[test]
+fn a_screen_is_compared_after_its_fades_are_over_and_a_package_is_drawn_again_from_a_relative_path() {
+    if !web_tools_present(&[("npm", "--version"), ("ffmpeg", "-version")]) {
+        return;
+    }
+    let shop = shop_or("web-cart");
+    let head = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(head.path().join("proof/web")).unwrap();
+    for (name, text) in [
+        (
+            "changeproof.toml",
+            "[app]\nbuild = \"npm ci --no-audit --no-fund --loglevel=error\"\nstart = \"npm start\"\nready = \"http://localhost:3000/\"\n\n[web]\nconfig = \"playwright.config.mjs\"\nfrom_head = [\"proof\", \"playwright.config.mjs\"]\n",
+        ),
+        ("playwright.config.mjs", "export default { testDir: 'proof/web', use: { baseURL: 'http://localhost:3000' } };\n"),
+        ("proof/web/fade.spec.mjs", FADE),
+    ] {
+        std::fs::write(head.path().join(name), text).unwrap();
+    }
+    let repo = repository_of(&shop, head.path());
+    let description = head.path().join("description.md");
+    std::fs::write(&description, "A curtain falls slowly.\n\n## Done when\n\n- The curtain falls\n").unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let package = out.path().join("p");
+    assert_eq!(run_with(repo.path(), &package, &description), 0);
+    let screen = std::fs::read_dir(package.join("after/web"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().ends_with("the-curtain-falls.png"))
+        .unwrap();
+    assert_eq!(image::open(screen).unwrap().to_rgb8().get_pixel(640, 360).0, [0, 0, 0], "the curtain was caught halfway");
+
+    let drawn = Command::new(env!("CARGO_BIN_EXE_changeproof"))
+        .current_dir(out.path())
+        .args(["compose", "p", "--description"])
+        .arg(&description)
+        .output()
+        .unwrap();
+    assert!(drawn.status.success(), "{}", String::from_utf8_lossy(&drawn.stderr));
+}
+
+const FADE: &str = "\
+import { test } from '@playwright/test';
+
+test('The curtain falls', async ({ page }) => {
+  await test.step('Pull the cord', async () => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const curtain = document.createElement('div');
+      curtain.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity 60s';
+      document.body.append(curtain);
+      curtain.offsetTop;
+      curtain.style.opacity = 1;
+    });
+  });
+});
+";
 
 fn film_seconds(film: &Path) -> f64 {
     let output =

@@ -18,7 +18,7 @@ const recorded = {
       },
     },
   },
-  screenshot: 'on',
+  screenshot: { mode: 'on', animations: 'disabled' },
   trace: 'off',
   viewport: { width: 1280, height: 720 },
   deviceScaleFactor: 1,
