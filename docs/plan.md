@@ -21,7 +21,8 @@ Made per push to a merge request, in `.changeproof/<sha>/`:
 
 | File | What |
 | --- | --- |
-| `proof.mp4` | before, after, the code that matters, and what is around it; at most 100 seconds |
+| `proof.html` | the same story as a page to operate, for a change on a screen |
+| `proof.mp4` | the problem, its cause, the code and each criterion; under a minute where it can |
 | `before.png`, `after.png` | the moment that shows the difference best, per criterion |
 | `report.md` | the comment: every criterion, its proof, and its verdict; criteria without proof; what was not shown and why |
 | `evidence.json` | every step of every surface, on both sides, with times, results and media; the input of the video |
@@ -117,7 +118,7 @@ Each one ends with something a person can use, and its own proof.
 | M3 | Publishing: one comment on Forgejo, then GitLab and GitHub; a reusable workflow | a merge request in a test repository on Forgejo gets the comment, updated on a second push |
 | M4 | HTTP API with Hurl, visual with odiff, behaviour with Gherkin | each surface has a fixture and a golden |
 | M5 | Ploeg: Ploeg's agents write proofs and Ploeg asks changeproof for the package | an agent-opened merge request carries a package; `report.json` already follows Ploeg's `change-proof.v1` contract |
-| M6 | Optional: local voice (Kokoro or Piper, cached), architecture diagrams from LikeC4, release reels | each behind a flag, off by default |
+| M6 | Optional: a voice (the hook is there, `[film] voice`; which voice is open), architecture diagrams from LikeC4, release reels | each behind a flag, off by default |
 
 ## Not doing
 

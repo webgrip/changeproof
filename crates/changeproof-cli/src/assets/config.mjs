@@ -1,3 +1,5 @@
+import { keepReplays } from './replay.mjs';
+
 const recorded = {
   video: {
     mode: 'on',
@@ -25,6 +27,7 @@ const recorded = {
 };
 
 export function changeproof(base, settings) {
+  keepReplays(settings);
   const own = base?.default ?? base ?? {};
   const use = (u) => ({
     ...(u ?? {}),

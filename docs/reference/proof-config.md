@@ -53,6 +53,7 @@ grep = "@proof"                     # optional: only tests whose title matches
 base_url = "http://localhost:3000"  # optional: overrides the config's baseURL
 slow_mo = 0                         # extra milliseconds after every action; Playwright's cursor already paces them
 criteria = { "adds up the cart" = "The cart total includes every item" }
+mask = [".customer-name"]           # optional: elements whose text must stay out of the replay
 
 [api]
 from_head = ["proof/api"]
@@ -66,12 +67,29 @@ proofs = [{ file = "proof/api/total.hurl", criterion = "The API totals every pri
 | `web.config` | changeproof writes a config next to it that imports it and turns on video with Playwright's cursor, click point and target box (from Playwright 1.59, the cursor from 1.63), a final screenshot, a 1280×720 viewport, `en-GB`, UTC, one worker and no retries, with its own reporter; nothing else in the project's config changes, so its `webServer` still works |
 | `web` steps | each `test.step` is a caption in the film, green when it passed and red with what the page had when it failed. In a Gherkin scenario every Given, When and Then is a step |
 | `web.criteria` | a test's title to its criterion; without one the title is the criterion. A scenario's name is its title |
+| `web.mask` | CSS selectors. Their text becomes asterisks in the replay; as soon as one is set, every input field is masked and the bodies of answers are left out too. Passwords are always masked. The `.webm` recording and the screenshots still show everything |
 | screens | the last screen of every browser test on both sides is compared pixel by pixel. The package holds `-changed.png`, the after screen with what changed in red and framed, and `-zoom-before.png` and `-zoom-after.png`, both cut around the change |
 | `api.proofs[].file` | a Hurl file in the head commit, run with `--test` against each side; its asserts decide, and its requests and answers are shown before and after |
 
 The browser proofs need `@playwright/test` in the project and its browser installed; the API proofs need
 [Hurl](https://hurl.dev) 7. Step times are measured, so they differ a little between two runs; verdicts
 and what the proofs saw do not.
+
+## The film
+
+```toml
+[film]
+language = "en"                     # en or nl: the sentences changeproof adds
+voice = "my-voice"                  # optional: reads a sentence on stdin and writes a WAV to $CHANGEPROOF_VOICE_OUT
+preview = "pr-12.example.test"      # optional: where a reviewer can try the change, shown at the end
+```
+
+| Key | Meaning |
+| --- | --- |
+| `film.language` | criteria, steps and the problem stay as they are written |
+| `film.voice` | a shell command, run once per sentence; the film waits for each sentence. Without it the film is silent |
+
+Without `[film]` the film is silent and in English.
 
 ## Acceptance criteria
 

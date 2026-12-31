@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// `changeproof.toml` at the root of the repository, read from the head commit.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -17,7 +17,33 @@ pub struct Config {
     #[serde(default)]
     pub api: Option<ApiSurface>,
     #[serde(default)]
+    pub film: Film,
+    #[serde(default)]
     pub guard: Guard,
+}
+
+/// How the film and its page speak.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Film {
+    #[serde(default)]
+    pub language: Language,
+    /// A shell command that reads one sentence on stdin and writes it, spoken, to the WAV file named in
+    /// `CHANGEPROOF_VOICE_OUT`. Without one the film is silent.
+    #[serde(default)]
+    pub voice: Option<String>,
+    /// Where a reviewer can try the change, shown at the end.
+    #[serde(default)]
+    pub preview: Option<String>,
+}
+
+/// The language of the words changeproof adds; criteria, steps and the problem stay as written.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Nl,
 }
 
 /// The application the web and API proofs talk to, built and started on each side in turn.
@@ -74,6 +100,10 @@ pub struct WebSurface {
     /// A test's title to the criterion it proves, when the title is not the criterion.
     #[serde(default)]
     pub criteria: BTreeMap<String, String>,
+    /// CSS selectors whose text never enters a replay. A replay holds the text of the whole page, also what
+    /// is out of view. Naming any also masks every input.
+    #[serde(default)]
+    pub mask: Vec<String>,
 }
 
 fn default_web_tests() -> String {

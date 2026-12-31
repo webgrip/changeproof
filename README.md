@@ -11,7 +11,9 @@ No language model runs. The same commit gives the same verdicts.
 - [Decisions](docs/adrs/README.md)
 - [Prior art](docs/research/2026-12-30-mr-video-proof-landscape.md)
 
-Status: M1. `changeproof run` proves command-line changes (VHS tapes) and unit and regression tests (JUnit), before and after; see [Prove a command-line change](docs/how-to/prove-a-cli-change.md). Web, API and publishing come next.
+`changeproof run` proves changes in the browser (Playwright, Gherkin), on the command line (VHS), in an HTTP API (Hurl) and in unit tests (JUnit), before and after, and `changeproof publish` puts the result on the merge request. A change on a screen also gets a page to operate and a film. Start with [Prove a web change](docs/how-to/prove-a-web-change.md) or [Prove a command-line change](docs/how-to/prove-a-cli-change.md).
+
+The page carries [rrweb](https://github.com/rrweb-io/rrweb) (MIT) and the fonts Bricolage Grotesque and JetBrains Mono (OFL 1.1); their licences are next to them in `crates/changeproof-cli/src/assets`.
 
 ```sh
 cargo install --git https://github.com/webgrip/changeproof changeproof-cli

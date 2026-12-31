@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::run::files;
 
 /// Seconds past which a film is reported as too long for a reviewer.
-const TOO_LONG: f64 = 60.0;
+pub const TOO_LONG: f64 = 60.0;
 
 /// One page to draw: its file, its HTML and its size.
 struct Drawing {
@@ -199,7 +199,7 @@ impl Part {
     }
 }
 
-fn ffmpeg() -> Command {
+pub fn ffmpeg() -> Command {
     let mut command = Command::new(std::env::var("CHANGEPROOF_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_owned()));
     command.args(["-y", "-nostdin", "-loglevel", "error"]);
     command
@@ -225,7 +225,7 @@ fn encode_args(command: &mut Command) {
     command.args(["-fflags", "+bitexact", "-flags:v", "+bitexact", "-map_metadata", "-1"]);
 }
 
-fn run(mut command: Command, what: &str) -> Result<()> {
+pub fn run(mut command: Command, what: &str) -> Result<()> {
     let output = command.output().context("cannot run ffmpeg; install it or set CHANGEPROOF_FFMPEG")?;
     if !output.status.success() {
         bail!("ffmpeg could not {what}: {}", String::from_utf8_lossy(&output.stderr).trim());
@@ -254,34 +254,32 @@ fn sheet(film_file: &Path, plan: &film::Plan, at: &[f64], work: &Path, target: &
         let when = at[i] + (beat.seconds() - 0.4).max(0.1);
         let still = work.join(format!("still-{i:02}.png"));
         let mut command = ffmpeg();
-        command.args(["-ss", &format!("{when:.2}")]).arg("-i").arg(film_file).args(["-frames:v", "1", "-vf", "scale=640:-1"]).arg(&still);
+        command.args(["-ss", &format!("{when:.2}")]).arg("-i").arg(film_file).args(["-frames:v", "1"]).arg(&still);
         run(command, "take a still")?;
         stills.push(still);
     }
+    tile(&stills, target)
+}
+
+/// Puts pictures on one sheet, three to a row.
+pub fn tile(stills: &[PathBuf], target: &Path) -> Result<()> {
     let columns = 3.min(stills.len()).max(1);
-    if stills.len() % columns != 0 {
-        let blank = work.join("still-blank.png");
-        let mut command = ffmpeg();
-        command.args(["-f", "lavfi", "-i", "color=c=0x0f1115:s=640x360", "-frames:v", "1"]).arg(&blank);
-        run(command, "make a blank still")?;
-        while stills.len() % columns != 0 {
-            stills.push(blank.clone());
-        }
-    }
     let mut command = ffmpeg();
-    for still in &stills {
+    for still in stills {
         command.arg("-i").arg(still);
     }
-    let graph = if stills.len() == 1 {
-        "[0:v]null[out]".to_owned()
+    let mut graph = String::new();
+    let mut inputs = String::new();
+    for i in 0..stills.len() {
+        let _ = write!(graph, "[{i}:v]scale=640:360,format=rgb24[s{i}];");
+        let _ = write!(inputs, "[s{i}]");
+    }
+    if stills.len() == 1 {
+        graph.push_str("[s0]null[out]");
     } else {
-        let inputs = (0..stills.len()).fold(String::new(), |mut inputs, i| {
-            let _ = write!(inputs, "[{i}:v]");
-            inputs
-        });
         let layout: Vec<String> = (0..stills.len()).map(|i| format!("{}_{}", (i % columns) * 640, (i / columns) * 360)).collect();
-        format!("{inputs}xstack=inputs={}:layout={}[out]", stills.len(), layout.join("|"))
-    };
+        let _ = write!(graph, "{inputs}xstack=inputs={}:layout={}:fill=0x0f1115[out]", stills.len(), layout.join("|"));
+    }
     command.args(["-filter_complex", &graph, "-map", "[out]", "-frames:v", "1"]).arg(target);
     run(command, "make the sheet of stills")
 }
@@ -369,7 +367,7 @@ fn based(html: &str, out: &Path) -> String {
 }
 
 /// The Chromium that draws the cards: `CHANGEPROOF_CHROME`, a browser on `PATH`, or a Playwright one.
-fn chrome() -> Result<PathBuf> {
+pub fn chrome() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("CHANGEPROOF_CHROME") {
         return Ok(PathBuf::from(path));
     }

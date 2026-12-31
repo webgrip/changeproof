@@ -2,6 +2,7 @@ mod compose;
 mod publish;
 mod run;
 mod served;
+mod stage;
 mod surfaces;
 
 use std::path::PathBuf;

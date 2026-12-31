@@ -15,7 +15,7 @@ flowchart LR
   end
   adapters --> evidence[evidence.json]
   evidence --> verdict
-  verdict --> compose[compose · ffmpeg]
+  verdict --> compose[story · page and film]
   compose --> guard
   guard --> package[.changeproof/sha]
   package --> publish[publish · Forgejo, GitLab, GitHub]
@@ -62,12 +62,14 @@ Per criterion, from its proof on both sides:
 
 ## Composition
 
-The video is a fixed sequence, computed from the verdicts:
+The story is a fixed sequence, computed from the evidence, the replays, the diff and the description:
 
-1. Title card: the merge request's title and the one-line why from its description.
-2. Per criterion that is shown: before (at most 15 seconds), after with a tick per passed step.
-3. The code: at most three excerpts from the diff, chosen by the proofs' own files.
-4. What is around it: criteria that still hold, those without proof, what was not shown.
+1. The problem: the first criterion that fails on the old code, with its failure in words.
+2. The cause: the requests whose answer or headers differ between both runs.
+3. The code: the changed lines, with a note where a known pattern shows.
+4. Each criterion on the new code, step by step.
+5. The pattern, when a rule recognises one, and the result.
 
-ffmpeg cuts, scales and joins the recordings and burns in captions from `evidence.json`. Cards are rendered
-from fixed templates with fixed fonts in the repository.
+`changeproof-core` decides the scenes, their words and their times (`story.json`). One HTML page draws them:
+a reviewer operates it, and the CLI walks the same page frame by frame for the film. Without a browser replay
+ffmpeg cuts and joins the recordings instead.

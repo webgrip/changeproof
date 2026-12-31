@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="{{language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>{{title}}</title>
+<style>{{fonts}}</style>
+<style>{{css}}</style>
+</head>
+<body>
+<header><h1></h1><nav role="tablist"><button id="tab-film" role="tab" aria-selected="true" aria-controls="film"></button><button id="tab-compare" role="tab" aria-selected="false" aria-controls="compare"></button></nav></header>
+<main id="film" role="tabpanel" aria-labelledby="tab-film">
+  <div class="screen" id="screen"><div id="stage"></div><button id="start"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 9l24 15-24 15z"/></svg><span></span></button></div>
+  <p id="says"></p>
+  <div class="controls">
+    <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4l13 8-13 8z"/><path class="halt" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+    <button id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM20 4v16L9 12z"/></svg></button>
+    <button id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h3v16h-3zM4 4l11 8-11 8z"/></svg></button>
+    <output id="time"></output>
+    <div class="track"><div id="parts"></div><input id="seek" type="range" min="0" step="0.01" value="0"></div>
+    <select id="rate"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="1.5">1½×</option></select>
+    <button id="sound" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="line waves" d="M16 8.500a5 5 0 010 7M18.500 5.500a9 9 0 010 13"/><path class="line cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+  </div>
+  <div id="chapters" role="group"></div>
+  <ol id="steps"></ol>
+</main>
+<main id="compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+  <p class="same"><span></span> <select id="which"></select></p>
+  <div class="sides" id="sides"></div>
+  <div class="controls">
+    <button id="play2"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4l13 8-13 8z"/><path class="halt" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+    <output id="time2"></output>
+    <div class="track"><div class="plain"></div><input id="seek2" type="range" min="0" step="0.005" value="0"></div>
+    <select id="rate2"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option></select>
+  </div>
+</main>
+<footer></footer>
+<dialog id="detail" aria-labelledby="detail-title"><form method="dialog"><h2 id="detail-title"></h2><button id="shut"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></form><div id="detail-body"></div></dialog>
+<audio preload="none" id="audio"{{audio}}></audio>
+<script>{{rrweb}}</script>
+<script>const STORY = {{story}}; const REPLAYS = {{replays}};</script>
+<script>{{js}}</script>
+</body>
+</html>

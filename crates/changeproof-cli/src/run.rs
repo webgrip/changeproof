@@ -2,11 +2,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use changeproof_core::config::Config;
+use changeproof_core::config::{Config, Film};
 use changeproof_core::evidence::{Evidence, Proof, Side};
+use changeproof_core::story::{self, Sources};
 use changeproof_core::{film, guard, ploeg, report};
 
-use crate::{compose, served, surfaces};
+use crate::{compose, served, stage, surfaces};
 
 /// What `changeproof run` needs from the command line.
 #[derive(Debug)]
@@ -136,34 +137,16 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
             .find(|t| !t.is_empty())
             .unwrap_or_default(),
     };
-    let code = film::excerpts(&git(
-        &repo,
-        &[
-            "diff",
-            "-U3",
-            "--no-color",
-            &base,
-            &head,
-            "--",
-            ".",
-            ":(glob,exclude)**/*_test.*",
-            ":(glob,exclude)**/test_*",
-            ":(glob,exclude)**/*.test.*",
-            ":(glob,exclude)**/*.spec.*",
-            ":(glob,exclude)**/test/**",
-            ":(glob,exclude)**/tests/**",
-            ":(glob,exclude)**/__tests__/**",
-            ":(glob,exclude)**/testdata/**",
-            ":(glob,exclude)**/*.md",
-            ":(glob,exclude)docs/**",
-        ],
-    )?);
+    let code = film::excerpts(&the_code(&repo, &config, &base, &head)?);
     let evidence = Evidence::new(base, head, proofs);
     std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
-    std::fs::write(out.join("film.json"), serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code }))? + "\n")?;
+    std::fs::write(
+        out.join("film.json"),
+        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code, "film": config.film }))? + "\n",
+    )?;
     let rendered = report::render(&evidence, &description);
     std::fs::write(out.join("report.md"), &rendered.markdown)?;
-    finish_film(&evidence, &description, &about, &code, &out)?;
+    finish_film(&evidence, &description, &about, &code, &config.film, &out)?;
     clock.lap("compose");
 
     drop(before);
@@ -191,6 +174,38 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
         Ending::Proven
     };
     Ok((out, ending))
+}
+
+/// The diff a reviewer would read first: without tests, proofs, docs, lock files and changeproof's own config.
+fn the_code(repo: &Path, config: &Config, base: &str, head: &str) -> Result<String> {
+    let mut leave_out: Vec<String> = [
+        "**/*_test.*",
+        "**/test_*",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/test/**",
+        "**/tests/**",
+        "**/__tests__/**",
+        "**/testdata/**",
+        "**/*.md",
+        "**/*.lock",
+        "**/*-lock.*",
+        "**/playwright.config.*",
+        "docs/**",
+        "changeproof.toml",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let proofs = config.web.iter().flat_map(|w| w.from_head.iter().chain([&w.tests]));
+    let proofs = proofs.chain(config.api.iter().flat_map(|a| &a.from_head)).chain(config.unit.iter().flat_map(|u| &u.from_head));
+    for path in proofs {
+        leave_out.push(path.clone());
+        leave_out.push(format!("{}/**", path.trim_end_matches('/')));
+    }
+    let leave_out: Vec<String> = leave_out.iter().map(|p| format!(":(glob,exclude){p}")).collect();
+    let mut args = vec!["diff", "-U3", "--no-color", base, head, "--", "."];
+    args.extend(leave_out.iter().map(String::as_str));
+    git(repo, &args)
 }
 
 fn worktree(repo: &Path, out: &Path, commit: &str, side: Side) -> Result<Worktree> {
@@ -268,6 +283,7 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
     let saved: serde_json::Value =
         std::fs::read_to_string(out.join("film.json")).ok().and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
     let about: film::About = serde_json::from_value(saved["about"].clone()).unwrap_or_default();
+    let settings: Film = serde_json::from_value(saved["film"].clone()).unwrap_or_default();
     let about = film::About {
         title: title.map_or(about.title, film::headline),
         why: if description.is_empty() { about.why } else { film::why(&description) },
@@ -275,18 +291,29 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
     };
     std::fs::write(
         out.join("film.json"),
-        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": saved["code"] }))? + "\n",
+        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": saved["code"], "film": settings }))? + "\n",
     )?;
     let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
-    std::fs::remove_file(out.join("proof.mp4")).ok();
+    for made in ["proof.mp4", "proof.html", "story.json", "film-sheet.png"] {
+        std::fs::remove_file(out.join(made)).ok();
+    }
     std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;
-    finish_film(&evidence, &description, &about, &code, out)?;
+    finish_film(&evidence, &description, &about, &code, &settings, out)?;
     std::fs::remove_dir_all(out.join(".work")).ok();
     compose::manifest(&evidence, out, &laps)
 }
 
-/// Makes `proof.mp4` and Ploeg's `report.json`, with the second at which each criterion is shown.
-fn finish_film(evidence: &Evidence, description: &str, about: &film::About, code: &[film::Excerpt], out: &Path) -> Result<()> {
+/// Makes the film and Ploeg's `report.json`, with the second at which each criterion is shown. A change on a
+/// screen gets the page a reviewer operates and the film drawn from it; without a replay the recordings are
+/// joined as they are.
+fn finish_film(
+    evidence: &Evidence,
+    description: &str,
+    about: &film::About,
+    code: &[film::Excerpt],
+    settings: &Film,
+    out: &Path,
+) -> Result<()> {
     let texts: std::collections::BTreeMap<String, String> = evidence
         .proofs
         .iter()
@@ -300,8 +327,13 @@ fn finish_film(evidence: &Evidence, description: &str, about: &film::About, code
         .filter(|m| Path::new(m).extension().is_some_and(|e| e.eq_ignore_ascii_case("webm") || e.eq_ignore_ascii_case("mp4")))
         .filter_map(|m| Some((m.clone(), compose::duration(&out.join(m)).ok()?)))
         .collect();
-    let plan = film::plan(evidence, description, about, code, &texts, &lengths);
-    let starts = compose::video(&plan, out)?;
+    let replays = stage::replays(out)?;
+    let silent = std::collections::BTreeMap::new();
+    let from = Sources { description, about, code, texts: &texts, replays: &replays, film: settings, spoken: &silent };
+    let starts = match story::tell(evidence, &from) {
+        Some(story) => stage::make(&story, &from, evidence, out)?,
+        None => compose::video(&film::plan(evidence, description, about, code, &texts, &lengths), out)?,
+    };
     let made = out.join("proof.mp4").exists().then_some("proof.mp4");
     let mut for_ploeg = ploeg::report(evidence, description, made);
     if let Some(rows) = for_ploeg["criteria"].as_array_mut() {

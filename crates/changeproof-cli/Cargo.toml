@@ -20,6 +20,8 @@ anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 ureq = "3.6.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+base64 = "0.22.1"
 
 [lints]
 workspace = true

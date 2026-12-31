@@ -1,0 +1,191 @@
+*, *::before { box-sizing: border-box; margin: 0; padding: 0 }
+:root { --font-sans: "Bricolage", "Inter", sans-serif; --font-mono: "JetBrains Mono", monospace; --blue: #2F45FF; --good: #1FCB7A; --bad: #FF5A47 }
+.g-before { --bg: #2B2F38; --ink: #fff; --mute: #AEB4C0; --chip: var(--bad); --chipInk: #1B0D0B }
+.g-after { --bg: var(--blue); --ink: #fff; --mute: #D3D9FF; --chip: #fff; --chipInk: var(--blue) }
+.g-wrong { --bg: #6E1A14; --ink: #fff; --mute: #F3C6C0; --chip: #fff; --chipInk: #6E1A14 }
+.g-code { --bg: #0E1116; --ink: #fff; --mute: #8B94A5; --chip: #FFD443; --chipInk: #17140A }
+.g-pattern { --bg: #FFD443; --ink: #17140A; --mute: #6C5A12; --chip: #17140A; --chipInk: #FFD443 }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; font-family: var(--font-sans) }
+.scene { position: absolute; inset: 0; background: var(--bg); color: var(--ink) }
+.bar { position: absolute; left: 96px; right: 96px; top: 30px; display: flex; gap: 10px }
+.bar i { flex: 1; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 26%, transparent); overflow: hidden }
+.bar i b { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--ink) }
+.top { position: absolute; left: 96px; right: 96px; top: 58px; height: 112px; display: flex; align-items: center; gap: 28px }
+.chip { flex: none; font-weight: 800; font-size: 34px; letter-spacing: -.01em; padding: 10px 22px 12px; border-radius: 14px; background: var(--chip); color: var(--chipInk) }
+.says { position: relative; flex: 1; height: 112px }
+.say { position: absolute; inset: 0; display: flex; align-items: center; font-weight: 750; font-size: 54px; line-height: 1.02; letter-spacing: -.022em }
+.say span { display: inline-block; white-space: pre }
+.mark { position: absolute; border-radius: 16px; border: 4px solid; box-sizing: border-box }
+.hand { position: absolute; left: 0; top: 0; width: 52px; height: 52px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)) }
+.ring { position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 7px solid var(--brand-accent); box-sizing: border-box }
+.seen { position: absolute; left: 1252px; top: 172px; width: 112px; height: 112px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 9px var(--bg) }
+.seen svg { position: absolute; inset: 0 }
+.pane { position: absolute; left: 96px; top: 212px; width: 1190px; border-radius: 20px; background: #171C24; overflow: hidden; border: 1px solid #262D38; padding-bottom: 18px }
+.pane h3 { font: 600 24px var(--font-mono); color: #97A1B3; padding: 22px 32px 16px; display: flex; align-items: baseline; gap: 22px }
+.pane h3 b { font: 800 34px var(--font-sans); color: #fff; letter-spacing: -.015em }
+.row { position: relative; font: 500 27px/46px var(--font-mono); font-variant-ligatures: none; padding: 0 84px 0 0; color: #C6CEDB; display: flex }
+.row > div { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 4ch; text-indent: -4ch }
+.row u { flex: none; width: 58px; text-align: center; text-decoration: none; opacity: .75 }
+.row s, .note s { flex: none; text-decoration: none; width: 44px; height: 44px; border-radius: 50%; background: #FFD443; color: #17140A; font: 800 26px/44px var(--font-sans); text-align: center }
+.row s { position: absolute; right: 22px; top: 1px }
+.notes { position: absolute; left: 1330px; top: 212px; width: 500px; display: flex; flex-direction: column; gap: 34px }
+.note { display: flex; gap: 20px; font-weight: 650; font-size: 35px; line-height: 1.16; letter-spacing: -.015em }
+.row.plus { background: rgba(31, 203, 122, .16); color: #E9FFF4 }
+.row.minus { background: rgba(255, 90, 71, .13); color: #D9A9A3; text-decoration: line-through; text-decoration-color: rgba(255, 90, 71, .6) }
+.k { color: #A9B4FF } .s { color: #FFD443 } .f { color: #7CE3FF }
+.end { position: absolute; left: 160px; right: 160px; top: 226px }
+.end h1 { font-weight: 800; font-size: 118px; letter-spacing: -.045em; line-height: 1 }
+.end li { list-style: none; display: flex; align-items: center; gap: 24px; font-weight: 650; font-size: 46px; letter-spacing: -.015em; margin-top: 26px }
+.end li i { flex: none; width: 54px; height: 54px; border-radius: 50%; background: var(--good); position: relative }
+.end code { font: 600 32px var(--font-mono); background: #fff; color: var(--brand-accent); border-radius: 12px; padding: 12px 20px }
+.rail { position: absolute; left: 1384px; top: 200px; width: 456px }
+.kicker { font-weight: 750; font-size: 23px; color: var(--mute); margin: 26px 0 8px }
+.kicker:first-child { margin-top: 0 }
+.ticket { font-weight: 750; font-size: 34px; line-height: 1.12; letter-spacing: -.018em }
+.rail ol { list-style: none; padding: 0; margin: 0 }
+.rail li { display: flex; align-items: center; gap: 14px; font-weight: 600; font-size: 27px; line-height: 1.12; letter-spacing: -.012em; padding: 8px 12px; margin: 0 -12px; border-radius: 12px; color: var(--mute) }
+.rail li.now { color: var(--ink); background: rgba(255, 255, 255, .14) }
+.rail li.ok { color: var(--ink) }
+.rail li i { flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 3px currentColor; position: relative }
+.rail li i svg { position: absolute; inset: 0; border-radius: 50%; background: var(--good); transform: scale(0) }
+.call { margin-top: 10px; padding: 12px 16px 14px; border-radius: 14px; background: rgba(8, 10, 20, .34) }
+.call b { font: 700 26px var(--font-mono) }
+.call em { font: 700 23px var(--font-mono); font-style: normal; background: #FFD443; color: #17140A; border-radius: 8px; padding: 3px 10px; margin-left: 12px }
+.call p { font-weight: 650; font-size: 27px; margin-top: 6px }
+.call p.lost { color: #FFB4A9 }
+.call p code { font: 700 24px var(--font-mono); opacity: .7; margin-right: 12px }
+.say > div { text-wrap: balance }
+.window { position: absolute; left: 80px; top: 200px; width: 1248px; height: 702px; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 34px 90px rgba(0, 0, 0, .38) }
+.film { position: absolute; left: 0; top: 0; transform-origin: 0 0 }
+.film iframe { position: absolute; left: 0; top: 0; border: 0; background: #fff; pointer-events: none }
+.faster { position: absolute; left: 104px; top: 926px; font-weight: 750; font-size: 30px; border-radius: 12px; padding: 8px 18px 10px; background: rgba(0, 0, 0, .34); color: #fff }
+.was { margin-top: 26px; padding: 14px 18px 16px; border-radius: 14px; background: rgba(8, 10, 20, .34); font-weight: 600; font-size: 26px; line-height: 1.18 }
+.was b { display: block; color: #FFB4A9; font-weight: 750; font-size: 23px; margin-bottom: 4px }
+.rail li.no i svg { background: var(--bad) }
+.party { position: absolute; top: 212px; width: 300px; text-align: center; font-weight: 800; font-size: 44px; letter-spacing: -.02em; padding: 18px 0 22px; border-radius: 18px; background: rgba(255, 255, 255, .13) }
+.life { position: absolute; top: 312px; width: 6px; border-radius: 3px; background: rgba(255, 255, 255, .22); transform-origin: 0 0 }
+.arrow { position: absolute; height: 8px; border-radius: 4px; background: #fff }
+.arrow::after { content: ''; position: absolute; right: 0; top: -13px; border-left: 26px solid #fff; border-top: 17px solid transparent; border-bottom: 17px solid transparent }
+.sent { position: absolute; font: 700 31px/1.2 var(--font-mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.sent em { font: 700 27px var(--font-sans); background: #FFD443; color: #17140A; border-radius: 9px; padding: 2px 12px 4px; margin-left: 14px }
+.reply { position: absolute; font: 700 31px/1.2 var(--font-mono); border-radius: 16px; padding: 16px 24px 18px; white-space: nowrap }
+.reply small { display: block; font: 750 23px var(--font-sans); opacity: .8 }
+.two { position: absolute; left: 96px; top: 212px; width: 1728px; display: grid; grid-template-columns: 1fr 1fr; gap: 36px }
+.two section { border-radius: 20px; background: rgba(8, 10, 20, .5); padding: 26px 30px 30px; min-width: 0 }
+.two h3 { font-weight: 800; font-size: 34px; margin-bottom: 16px }
+.two p { font: 500 27px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 12px; border-radius: 8px; color: #D7DCEC }
+.two .old p.differs { background: rgba(255, 90, 71, .3); color: #fff } .two .new p.differs { background: rgba(31, 203, 122, .32); color: #fff }
+.name { position: absolute; left: 160px; top: 226px; width: 1600px; font-weight: 800; font-size: 138px; letter-spacing: -.045em; line-height: 1 }
+.means { position: absolute; left: 166px; top: 400px; width: 1580px; font-weight: 650; font-size: 48px; line-height: 1.16; letter-spacing: -.02em }
+.meet, .care, .learn { position: absolute; left: 160px; width: 1600px; display: flex; align-items: center; gap: 22px; font-weight: 700; font-size: 36px }
+.meet { top: 556px } .care { top: 690px; line-height: 1.16 } .learn { top: 836px }
+.meet span { background: #17140A; color: #FFD443; border-radius: 14px; padding: 12px 22px 15px; font-size: 33px }
+.care b { flex: none; background: #D4301F; color: #fff; border-radius: 14px; padding: 14px 24px 17px; font-weight: 800 }
+.learn a { text-decoration: none; font: 600 30px var(--font-mono); background: #17140A; color: #FFD443; border-radius: 12px; padding: 12px 20px }
+.end li.no i { background: var(--bad) } .end li.open { color: var(--mute) } .end li.open i { background: none; box-shadow: inset 0 0 0 4px var(--mute) }
+.end p { margin-top: 44px; font-weight: 650; font-size: 36px; color: var(--mute) }
+.end p code { font: 600 32px var(--font-mono); background: #fff; color: var(--blue); border-radius: 12px; padding: 12px 20px; margin-left: 18px }
+html.film, html.film body { background: #000; overflow: hidden; padding: 0; max-width: none }
+html.film body > :not(#film), html.film #film > :not(.screen), html.film #start { display: none !important }
+html.film #film { max-width: none } html.film .screen { width: 1920px; height: 1080px; border-radius: 0; box-shadow: none; aspect-ratio: auto }
+html:not(.film) #stage .bar { display: none }
+html { overflow-x: clip }
+body { min-height: 100vh; background: var(--bg); color: var(--ink); font: 500 17px/1.4 var(--font-sans); transition: background .35s; padding: 0 max(16px, 2.5vw) 28px; color-scheme: dark; -webkit-text-size-adjust: 100% }
+body.g-pattern { color-scheme: light }
+[hidden] { display: none !important }
+header, main, footer { max-width: min(1360px, calc((100vh - 292px) * 16 / 9)); min-width: 0; margin-inline: auto }
+@media (max-height: 800px) { header, main, footer { max-width: calc((100vh - 168px) * 16 / 9) } }
+@media (max-height: 480px), (max-width: 760px) { header, main, footer { max-width: 1360px } }
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; padding: 14px 0 12px }
+h1 { font-weight: 800; font-size: clamp(21px, 2.2vw, 28px); line-height: 1.08; letter-spacing: -.025em }
+button, select, input { font: inherit; color: inherit }
+button { cursor: pointer; border: 0; background: none }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+nav { display: flex; padding: 4px; gap: 4px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 14%, transparent) }
+nav button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 700 }
+nav [aria-selected=true] { background: var(--ink); color: var(--bg) }
+.screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent) }
+#stage [data-point], #stage [data-call], #stage [data-note] { cursor: pointer }
+#stage .rail li:hover, #stage .call:hover { box-shadow: 0 0 0 4px var(--ink) }
+.row, .learn a { -webkit-user-select: text; user-select: text }
+#start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(14, 17, 22, .42); color: #fff; font-weight: 800; font-size: clamp(18px, 2.4vw, 30px) }
+#start svg { width: clamp(68px, 9vw, 124px); padding: 22%; box-sizing: content-box; width: clamp(34px, 4.6vw, 62px); padding: clamp(17px, 2.2vw, 31px); border-radius: 50%; background: #FFD443; fill: #17140A }
+#start:hover svg { transform: scale(1.06) }
+#says { display: none }
+.controls { display: flex; align-items: center; gap: 6px; padding: 10px 0 2px }
+.controls button { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center }
+.controls button:hover { background: color-mix(in srgb, var(--ink) 16%, transparent) }
+.controls svg, dialog svg { width: 24px; height: 24px; fill: currentColor }
+.line, .waves, .cross { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
+#play, #play2 { background: var(--ink); color: var(--bg); width: 52px }
+#play:hover, #play2:hover { background: color-mix(in srgb, var(--ink) 82%, transparent) }
+.halt, .on .go, [aria-pressed=true] .cross, [aria-pressed=false] .waves { display: none }
+.on .halt { display: inline }
+output { flex: none; min-width: 92px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums }
+.track { position: relative; flex: 1; min-width: 0; height: 44px }
+#parts { position: absolute; inset: 15px 6px; display: flex; gap: 3px }
+#parts i { position: relative; border-radius: 4px; background: color-mix(in srgb, var(--ink) 26%, transparent); overflow: hidden; min-width: 0 }
+#parts b { position: absolute; inset: 0 auto 0 0; background: var(--ink) }
+#parts u { position: absolute; top: 3px; bottom: 3px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); opacity: .75; mix-blend-mode: difference }
+.plain { position: absolute; inset: 19px 6px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 26%, transparent) }
+input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; -webkit-appearance: none; appearance: none; background: none; cursor: pointer }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 30px; border-radius: 6px; background: var(--ink); box-shadow: 0 0 0 3px var(--bg) }
+input[type=range]::-moz-range-thumb { width: 12px; height: 30px; border: 0; border-radius: 6px; background: var(--ink); box-shadow: 0 0 0 3px var(--bg) }
+select { height: 44px; border: 0; border-radius: 12px; padding: 0 10px; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); font-weight: 700; font-size: 16px }
+#chapters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 0 }
+#chapters button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; font-weight: 700; color: var(--mute) }
+#chapters button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent) }
+#chapters [aria-current=true] { background: var(--chip); color: var(--chipInk) }
+#steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; min-height: 44px }
+#steps button { min-height: 44px; padding: 6px 14px; border-radius: 12px; text-align: left; font-weight: 600; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 24%, transparent); opacity: .72 }
+#steps button.past { opacity: 1 }
+#steps button.now { opacity: 1; box-shadow: inset 0 0 0 3px var(--ink) }
+#steps button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent) }
+#steps small { font-variant-numeric: tabular-nums; color: var(--mute); font-size: 14px; font-weight: 600; margin-right: 8px }
+footer { color: var(--mute); font-size: 15px; padding-top: 16px }
+.same { font-weight: 600; padding-bottom: 14px }
+.sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2vw, 32px) }
+.side h2 { display: flex; align-items: baseline; gap: 12px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; padding-bottom: 10px }
+.side h2 span { padding: 3px 12px 5px; border-radius: 9px }
+.side.g-before h2 span { background: var(--bad); color: #1B0D0B }
+.side.g-after h2 span { background: var(--good); color: #04200F }
+.side h2 em { font-style: normal; margin-left: auto }
+.side { --bg: transparent }
+.shop { position: relative; aspect-ratio: 800 / 540; overflow: hidden; border-radius: 14px; background: #fff }
+.shop > div { position: absolute; left: 0; top: 0; width: 800px; height: 540px; transform-origin: 0 0; overflow: hidden }
+.calls { overflow: clip; position: relative; display: grid; gap: 8px; margin-top: 14px; padding: 4px 0 6px }
+.calls button { position: relative; display: block; width: 100%; height: 56px; text-align: left; border-radius: 10px; background: color-mix(in srgb, var(--ink) 9%, transparent) }
+.calls button:hover { background: color-mix(in srgb, var(--ink) 17%, transparent) }
+.calls u { position: absolute; bottom: 8px; height: 12px; border-radius: 6px; background: var(--ink) }
+.calls span { position: absolute; top: 5px; font: 700 14px/22px var(--font-mono); white-space: nowrap }
+.calls b { position: absolute; bottom: 3px; font-weight: 750; font-size: 15px; line-height: 22px; white-space: nowrap; margin-left: 10px }
+.side.g-before .calls b { color: #FF9E92 }
+.side.g-after .calls b { color: #7BE8B2 }
+.key { background: #FFD443; color: #17140A; border-radius: 5px; padding: 1px 6px; margin-left: 8px }
+.head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; border-radius: 2px; background: #FFD443; pointer-events: none }
+dialog { margin: auto; border: 0; border-radius: 20px; padding: 22px 24px 26px; width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); background: #0E1116; color: #fff; --ink: #fff; --mute: #A6AFBF; box-shadow: 0 30px 90px rgba(0, 0, 0, .5) }
+dialog::backdrop { background: rgba(8, 10, 14, .55) }
+dialog form { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+dialog h2 { font: 700 24px/1.2 var(--font-mono); overflow-wrap: anywhere }
+dialog form button { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #1D2430 }
+dialog dl { display: grid; gap: 12px; margin: 14px 0 0 }
+dialog dt { color: var(--mute); font-weight: 650; font-size: 15px }
+dialog dd { margin: 0; font-weight: 600 }
+dialog code, dialog pre { font: 600 15px/1.5 var(--font-mono) }
+dialog code { overflow-wrap: anywhere }
+dialog pre { background: #171C24; border-radius: 12px; padding: 12px 14px; overflow-x: auto; white-space: pre }
+@media (max-width: 700px) {
+  #says { display: block; font-weight: 750; font-size: 22px; line-height: 1.16; letter-spacing: -.018em; min-height: 78px; padding-top: 14px }
+  nav { width: 100% } nav button { flex: 1 }
+  .controls { flex-wrap: wrap; gap: 2px }
+  #compare .controls { position: sticky; bottom: 0; background: var(--bg); padding-bottom: 10px }
+  .calls button { height: 48px } .calls span { top: 1px }
+  .track { order: -1; flex: 1 0 100% }
+  .controls select { margin-left: auto }
+  .screen, .shop { margin-inline: 0; border-radius: 12px }
+  output { min-width: 82px; font-size: 16px }
+  #steps { flex-direction: column } #steps button { width: 100% }
+  .sides { grid-template-columns: minmax(0, 1fr) }
+  .shop { aspect-ratio: 8 / 5 } .shop > div { height: 500px }
+}
+.same select { max-width: 100% }

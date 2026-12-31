@@ -32,6 +32,6 @@ proves it three ways: a Playwright test, a Gherkin scenario and a Hurl request.
    changeproof run --base origin/main --description mr.md --title "Count the last item in the cart total"
    ```
 
-The film opens with the change and its criteria, shows each test before the fix under a red bar and after
-it under a green one with a caption per step, the API's answers, the part of the screen that changed,
-the code and the result.
+Open `proof.html` in the package to step through the change, or play `proof.mp4`. Both open on the
+problem in the old code, then show the requests that differ, the changed code, and each criterion on the new
+code with your steps as the text at the top. A test without `test.step` becomes one long scene.

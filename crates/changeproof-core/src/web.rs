@@ -49,6 +49,10 @@ pub struct Recorded {
     pub detail: Option<String>,
     pub video: Option<String>,
     pub screenshot: Option<String>,
+    /// The recorder's file, when the page's changes were kept.
+    pub replay: Option<String>,
+    /// The steps on the wall clock, to place them in the replay.
+    pub spans: Vec<TestStep>,
 }
 
 pub fn parse(json: &str) -> Result<Vec<Test>, String> {
@@ -98,6 +102,8 @@ pub fn recorded(tests: &[Test], criteria: &BTreeMap<String, String>, _side: Side
                 detail,
                 video: attachment("video"),
                 screenshot: attachment("screenshot"),
+                replay: attachment("changeproof-replay"),
+                spans: t.steps.clone(),
             }
         })
         .collect()

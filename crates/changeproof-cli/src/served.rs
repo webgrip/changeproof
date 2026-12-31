@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use changeproof_core::config::{ApiSurface, App, Config, WebSurface};
 use changeproof_core::evidence::{Outcome, Proof, Side, Surface};
-use changeproof_core::{hurl, tape, visual, web};
+use changeproof_core::{hurl, replay, tape, visual, web};
 use sha2::{Digest, Sha256};
 
 use crate::run::{Worktree, shell};
@@ -14,6 +14,8 @@ use crate::surfaces::{side_name, tail, take_from_head};
 
 const REPORTER: &str = include_str!("assets/reporter.mjs");
 const WRAPPER: &str = include_str!("assets/config.mjs");
+const REPLAY: &str = include_str!("assets/replay.mjs");
+const RECORDER: &str = include_str!("assets/vendor/rrweb.min.js");
 
 /// Builds the application on one side, starts it, runs the browser and HTTP proofs against it and stops it.
 pub fn served(config: &Config, tree: &Worktree, head: &Worktree, out: &Path, changed: &[String]) -> Result<Vec<Proof>> {
@@ -165,6 +167,8 @@ fn browser(surface: &WebSurface, tree: &Worktree, out: &Path) -> Result<Vec<Proo
     let wrapper = work.join("config.mjs");
     std::fs::write(&reporter, REPORTER)?;
     std::fs::write(&wrapper, WRAPPER)?;
+    std::fs::write(work.join("replay.mjs"), REPLAY)?;
+    std::fs::write(work.join("rrweb.js"), RECORDER)?;
     let report = work.join("tests.json");
     std::fs::remove_file(&report).ok();
     let (config_path, import) = match &surface.config {
@@ -183,6 +187,10 @@ fn browser(surface: &WebSurface, tree: &Worktree, out: &Path) -> Result<Vec<Proo
         "outputDir": work.join("results").display().to_string(),
         "root": tree.path.display().to_string(),
         "slowMo": surface.slow_mo,
+        "from": surface.config.as_deref().and_then(|c| Path::new(c).parent()).map(|p| p.display().to_string()).unwrap_or_default(),
+        "recorder": work.join("rrweb.js").display().to_string(),
+        "replays": work.join("replays").display().to_string(),
+        "mask": surface.mask,
         "baseURL": surface.base_url,
         "testDir": if surface.config.is_none() { Some(tree.path.join(&surface.tests).display().to_string()) } else { None },
     });
@@ -222,14 +230,15 @@ fn browser(surface: &WebSurface, tree: &Worktree, out: &Path) -> Result<Vec<Proo
             criterion: found.criterion.clone(),
             side: tree.side,
             outcome: found.outcome,
-            steps: found.steps,
+            steps: found.steps.clone(),
             media: None,
-            detail: found.detail,
+            detail: found.detail.clone(),
             observed: None,
         };
         if let Some(video) = &found.video {
             std::fs::copy(video, dir.join(format!("{}.webm", found.slug))).with_context(|| format!("cannot copy {video}"))?;
             proof.media = Some(format!("{side}/web/{}.webm", found.slug));
+            keep_replay(&found, &dir)?;
         }
         if let Some(shot) = &found.screenshot {
             let target = dir.join(format!("{}.png", found.slug));
@@ -249,6 +258,16 @@ fn browser(surface: &WebSurface, tree: &Worktree, out: &Path) -> Result<Vec<Proo
         proofs.push(proof);
     }
     Ok(proofs)
+}
+
+/// Keeps the replay of a test next to its recording. A test without one still has its recording.
+fn keep_replay(found: &web::Recorded, dir: &Path) -> Result<()> {
+    let Some(raw) = found.replay.as_ref().and_then(|r| std::fs::read_to_string(r).ok()) else { return Ok(()) };
+    match replay::from_recorder(&raw, &found.spans) {
+        Ok(kept) => std::fs::write(dir.join(format!("{}.replay.json", found.slug)), serde_json::to_string(&kept)? + "\n")?,
+        Err(e) => eprintln!("no replay of “{}”: {e}", found.criterion),
+    }
+    Ok(())
 }
 
 /// A fingerprint of what a screen shows, independent of how the PNG was encoded.

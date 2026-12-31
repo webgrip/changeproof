@@ -33,9 +33,12 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | `report.md` | the merge request comment |
 | `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, with the second in the film where it is shown, so Ploeg and Unfold read it as their change proof |
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
-| `proof.mp4` | the film, 1920×1080: the problem, then a chapter per criterion with a recording, the old code only where it fails and the new code step by step, each ending on its verdict in words, then the result; the ticket and every criterion stay in a rail on the right ([ADR-0013](../adrs/0013-the-film-follows-the-reviewer.md)); only when a recording shows a change |
+| `proof.html` | the page to operate, one file without network: play or step through the change, open a request, put the old and the new run next to each other ([ADR-0014](../adrs/0014-one-replay-draws-the-page-and-the-film.md)); only when a browser test has a replay |
+| `proof.mp4` | the film, 1920×1080, drawn from that page: the problem, its cause in the requests, the code, each criterion on the new code, the pattern when a rule knows it, the result. Without a replay it is cut from the recordings with ffmpeg; only when a recording shows a change |
 | `film-sheet.png` | one still of every part of the film as it ends, to check the film without playing it |
-| `film.json` | the title, the why and the code excerpt the film shows, so `compose` can draw it again |
+| `story.json` | the scenes of the film with their words and times |
+| `film.json` | the title, the why, the code excerpts and the film's settings, so `compose` can draw it again |
+| `before/web/<test>.replay.json`, `after/web/<test>.replay.json` | what the page did during the test: its changes, clicks, requests and steps |
 | `before/cli/<tape>.mp4`, `after/cli/<tape>.mp4` | each side's recording |
 | `before/cli/<tape>.txt`, `after/cli/<tape>.txt` | the screen text VHS wrote, which the expectations are judged on |
 | `manifest.json` | the commit pair, the tool versions, a hash of every file and the seconds per phase |
@@ -52,7 +55,7 @@ hashes in `manifest.json` show it.
 changeproof compose PACKAGE [--description mr.md] [--title TEXT]
 ```
 
-Rebuilds `proof.mp4`, `report.md`, `report.json` and `manifest.json` of a package from its `evidence.json`,
+Rebuilds `proof.html`, `proof.mp4`, `report.md`, `report.json` and `manifest.json` of a package from its `evidence.json`,
 without running any proof again.
 
 ## changeproof report

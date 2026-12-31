@@ -171,6 +171,16 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     assert!(ploeg.contains("\"seconds\""), "{ploeg}");
     assert!(package.join("proof.mp4").metadata().unwrap().len() > 100_000);
     assert!(package.join("film-sheet.png").exists());
+    let page = read(&package.join("proof.html"));
+    assert!(page.contains("connect-src 'none'") || page.contains("default-src 'none'"), "the page may not reach the network");
+    let story = read(&package.join("story.json"));
+    for said in ["Off-by-one error", "server.mjs", "A single item costs what its price says"] {
+        assert!(story.contains(said), "{said}\n{story}");
+    }
+    assert!(!story.contains("cart.mjs"), "the proof itself is not the change");
+    for side in ["before", "after"] {
+        assert!(package.join(side).join("web/specs-the-cart-total-includes-every-item.replay.json").exists(), "{side}");
+    }
     let seconds = film_seconds(&package.join("proof.mp4"));
     assert!((15.0..50.0).contains(&seconds), "the film takes {seconds} s");
 }

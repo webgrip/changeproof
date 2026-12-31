@@ -41,3 +41,4 @@ nav:
       - "0011 The film reads at a glance": adrs/0011-the-film-reads-at-a-glance.md
       - "0012 Browser, API and screens prove through the project's own tests": adrs/0012-browser-api-and-screens-through-the-projects-own-tests.md
       - "0013 The film follows the reviewer": adrs/0013-the-film-follows-the-reviewer.md
+      - "0014 One replay draws the page and the film": adrs/0014-one-replay-draws-the-page-and-the-film.md
