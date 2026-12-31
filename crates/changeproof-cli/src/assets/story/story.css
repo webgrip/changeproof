@@ -182,7 +182,24 @@ dialog dd { margin: 0; font-weight: 600 }
 dialog code, dialog pre { font: 600 15px/1.5 var(--font-mono) }
 dialog code { overflow-wrap: anywhere }
 dialog pre { background: #171C24; border-radius: 12px; padding: 12px 14px; overflow-x: auto; white-space: pre }
+.made { font-weight: 750; font-size: 22px; line-height: 1.2; letter-spacing: -.018em; padding: 10px 0 14px }
+.levels { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 14%, transparent) }
+.levels button { min-height: 44px; padding: 0 20px; border-radius: 10px; font-weight: 700 }
+.levels [aria-pressed=true] { background: var(--ink); color: var(--bg) }
+#aim { font-weight: 650; font-size: 18px; padding: 12px 0 16px }
+.lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; padding-bottom: 20px }
+.lessons article { display: flex; flex-direction: column; min-width: 0; border-radius: 18px; padding: 20px 22px 22px; background: #FFF6D6; color: #17140A }
+.lessons small { font-weight: 700; font-size: 15px; color: #6C5A12 }
+.lessons h2 { font-weight: 800; font-size: 25px; line-height: 1.12; letter-spacing: -.022em; margin: 2px 0 6px }
+.lessons figure { margin-top: 12px; border-radius: 12px; background: #17140A; color: #fff; padding: 10px 14px 12px }
+.lessons figcaption { font: 600 13px/1.4 var(--font-mono); color: #B9B08A; overflow-wrap: anywhere }
+.lessons code { display: block; margin-top: 4px; font: 500 14px/1.5 var(--font-mono); font-variant-ligatures: none; overflow-wrap: anywhere }
+.lessons .come { color: #9FF0C6 } .lessons .gone { color: #FFB4AA }
+.told { margin-top: 14px; flex: 1; display: flex; flex-direction: column; gap: 14px; font-size: 18px }
+.told a { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 12px; background: #17140A; color: #FFD443; font-weight: 700; font-size: 16px; line-height: 1.2; text-decoration: none }
+.told a:hover { background: #3A331A }
 @media (max-width: 700px) {
+  nav button { padding: 0 8px } .levels { display: flex } .levels button { flex: 1; padding: 0 8px }
   #says { display: block; font-weight: 750; font-size: 22px; line-height: 1.16; letter-spacing: -.018em; min-height: 78px; padding-top: 14px }
   nav { width: 100% } nav button { flex: 1 }
   .controls { flex-wrap: wrap; gap: 2px }

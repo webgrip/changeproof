@@ -9,7 +9,7 @@
 <style>{{css}}</style>
 </head>
 <body>
-<header><h1></h1><nav role="tablist"><button id="tab-film" role="tab" aria-selected="true" aria-controls="film"></button><button id="tab-compare" role="tab" aria-selected="false" aria-controls="compare"></button></nav></header>
+<header><h1></h1><nav role="tablist"><button id="tab-film" role="tab" aria-selected="true" aria-controls="film"></button><button id="tab-compare" role="tab" aria-selected="false" aria-controls="compare"></button><button id="tab-learn" role="tab" aria-selected="false" aria-controls="learn"></button></nav></header>
 <main id="film" role="tabpanel" aria-labelledby="tab-film">
   <div class="screen" id="screen"><div id="stage"></div><button id="start"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 9l24 15-24 15z"/></svg><span></span></button></div>
   <p id="says"></p>
@@ -34,6 +34,12 @@
     <div class="track"><div class="plain"></div><input id="seek2" type="range" min="0" step="0.005" value="0"></div>
     <select id="rate2"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option></select>
   </div>
+</main>
+<main id="learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
+  <p class="made"></p>
+  <div class="levels" id="levels" role="group"></div>
+  <p id="aim"></p>
+  <div class="lessons" id="lessons"></div>
 </main>
 <footer></footer>
 <dialog id="detail" aria-labelledby="detail-title"><form method="dialog"><h2 id="detail-title"></h2><button id="shut"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></form><div id="detail-body"></div></dialog>

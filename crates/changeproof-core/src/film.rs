@@ -613,21 +613,7 @@ fn close_html(rows: &[Row], judged: &[Judged<'_>], failures: &[String], code: &[
 /// before its first change and at most 16 lines long.
 #[must_use]
 pub fn excerpts(diff: &str) -> Vec<Excerpt> {
-    let mut files: Vec<(String, Vec<Vec<String>>)> = Vec::new();
-    for line in diff.lines() {
-        if let Some(rest) = line.strip_prefix("diff --git a/") {
-            let name = rest.split_once(" b/").map_or(rest, |(_, b)| b).to_owned();
-            files.push((name, Vec::new()));
-        } else if line.starts_with("@@") {
-            if let Some((_, hunks)) = files.last_mut() {
-                hunks.push(Vec::new());
-            }
-        } else if let Some(hunk) = files.last_mut().and_then(|(_, h)| h.last_mut())
-            && (line.starts_with(['+', '-', ' ']) && !line.starts_with("+++") && !line.starts_with("---"))
-        {
-            hunk.push(line.to_owned());
-        }
-    }
+    let files = hunks(diff);
     let changed = |lines: &[String]| lines.iter().filter(|l| l.starts_with(['+', '-'])).count();
     let mut scored: Vec<(usize, String, Vec<String>)> = files
         .into_iter()
@@ -647,6 +633,33 @@ pub fn excerpts(diff: &str) -> Vec<Excerpt> {
             Excerpt { file, lines: hunk.into_iter().skip(from).take(16).collect() }
         })
         .collect()
+}
+
+/// Every file of the diff with all its lines, the file with the most changed lines first.
+#[must_use]
+pub fn changes(diff: &str) -> Vec<Excerpt> {
+    let mut files: Vec<Excerpt> = hunks(diff).into_iter().map(|(file, hunks)| Excerpt { file, lines: hunks.concat() }).collect();
+    files.sort_by_key(|e| std::cmp::Reverse(e.lines.iter().filter(|l| l.starts_with(['+', '-'])).count()));
+    files
+}
+
+fn hunks(diff: &str) -> Vec<(String, Vec<Vec<String>>)> {
+    let mut files: Vec<(String, Vec<Vec<String>>)> = Vec::new();
+    for line in diff.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git a/") {
+            let name = rest.split_once(" b/").map_or(rest, |(_, b)| b).to_owned();
+            files.push((name, Vec::new()));
+        } else if line.starts_with("@@") {
+            if let Some((_, hunks)) = files.last_mut() {
+                hunks.push(Vec::new());
+            }
+        } else if let Some(hunk) = files.last_mut().and_then(|(_, h)| h.last_mut())
+            && (line.starts_with(['+', '-', ' ']) && !line.starts_with("+++") && !line.starts_with("---"))
+        {
+            hunk.push(line.to_owned());
+        }
+    }
+    files
 }
 
 /// Whether the lines a change adds are a test, also when neither its name nor its folder says so.

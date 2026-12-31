@@ -29,6 +29,7 @@ struct Sign {
 }
 
 struct Known {
+    id: &'static str,
     /// The first sign must be in the diff; the others only add notes.
     signs: &'static [Sign],
     name: Both,
@@ -44,6 +45,7 @@ struct Known {
 /// leaves the lesson out.
 const KNOWN: &[Known] = &[
     Known {
+        id: "idempotency",
         signs: &[
             Sign {
                 side: '+',
@@ -87,6 +89,7 @@ const KNOWN: &[Known] = &[
         link: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Idempotency-Key",
     },
     Known {
+        id: "off-by-one",
         signs: &[Sign {
             side: '-',
             line: r"\.slice\(0,\s*-1\)|\[\s*:\s*-1\s*\]",
@@ -110,6 +113,48 @@ const KNOWN: &[Known] = &[
         },
         read: "Wikipedia: Off-by-one error",
         link: "https://en.wikipedia.org/wiki/Off-by-one_error",
+    },
+    Known {
+        id: "keep-what-was-typed",
+        signs: &[
+            Sign {
+                side: '+',
+                line: r"(?i)\b((keep|preserve|restore|retain|clear)_?(typed|drafts?)|(keep|preserve|restore|retain)_?(folds|focus|scroll|selection|input))",
+                note: Both {
+                    en: "Here the code decides what happens to what a person typed or opened.",
+                    nl: "Hier beslist de code wat er gebeurt met wat iemand typte of opende.",
+                },
+            },
+            Sign {
+                side: '+',
+                line: r"\b(defaultValue|defaultSelected|drawnValue)\b",
+                note: Both {
+                    en: "The value the page drew, apart from what a person made of it.",
+                    nl: "De waarde die de pagina tekende, los van wat iemand ervan maakte.",
+                },
+            },
+        ],
+        name: Both { en: "Keep state on a redraw", nl: "Toestand bewaren" },
+        means: Both {
+            en: "A page that draws itself again keeps what a person typed.",
+            nl: "Een pagina die opnieuw tekent, bewaart wat iemand typte.",
+        },
+        fix: Both {
+            en: "What a person did is remembered first, and put back after drawing.",
+            nl: "Wat iemand deed wordt eerst onthouden, en na het tekenen teruggezet.",
+        },
+        meet: &[
+            Both { en: "Live dashboards", nl: "Live dashboards" },
+            Both { en: "Chat", nl: "Chat" },
+            Both { en: "Long forms", nl: "Lange formulieren" },
+            Both { en: "Auto-refresh", nl: "Automatisch verversen" },
+        ],
+        care: Both {
+            en: "Check that the field does become empty once the form is sent.",
+            nl: "Kijk of het veld wel leeg wordt als het formulier is verstuurd.",
+        },
+        read: "React: Preserving and Resetting State",
+        link: "https://react.dev/learn/preserving-and-resetting-state",
     },
 ];
 
@@ -136,23 +181,38 @@ pub struct Note {
     pub text: String,
 }
 
+/// The side and the line that give the pattern called `id` away.
+#[must_use]
+pub fn sign(id: &str) -> Option<(char, &'static str)> {
+    KNOWN.iter().find(|known| known.id == id)?.signs.first().map(|sign| (sign.side, sign.line))
+}
+
 /// The first known pattern whose sign is in the changed lines.
 #[must_use]
 pub fn recognise(code: &[Excerpt], language: Language) -> Option<Pattern> {
     KNOWN.iter().find_map(|known| {
-        let found: Vec<Option<Note>> = known.signs.iter().map(|sign| place(sign, code, language)).collect();
-        found.first()?.as_ref()?;
-        Some(Pattern {
-            name: known.name.say(language),
-            means: known.means.say(language),
-            fix: known.fix.say(language),
-            meet: known.meet.iter().map(|m| m.say(language)).collect(),
-            care: known.care.say(language),
-            read: known.read.to_owned(),
-            link: known.link.to_owned(),
-            notes: found.into_iter().flatten().collect(),
-        })
+        place(known.signs.first()?, code, language)?;
+        Some(told(known, code, language))
     })
+}
+
+/// The pattern called `id`, found elsewhere in the change than in the lines the film shows.
+#[must_use]
+pub fn called(id: &str, code: &[Excerpt], language: Language) -> Option<Pattern> {
+    KNOWN.iter().find(|known| known.id == id).map(|known| told(known, code, language))
+}
+
+fn told(known: &Known, code: &[Excerpt], language: Language) -> Pattern {
+    Pattern {
+        name: known.name.say(language),
+        means: known.means.say(language),
+        fix: known.fix.say(language),
+        meet: known.meet.iter().map(|m| m.say(language)).collect(),
+        care: known.care.say(language),
+        read: known.read.to_owned(),
+        link: known.link.to_owned(),
+        notes: known.signs.iter().filter_map(|sign| place(sign, code, language)).collect(),
+    }
 }
 
 fn place(sign: &Sign, code: &[Excerpt], language: Language) -> Option<Note> {

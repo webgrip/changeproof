@@ -33,7 +33,7 @@ point at other binaries); for `[unit]` whatever the project's test command needs
 | `report.md` | the merge request comment |
 | `report.json` | one result per criterion in Ploeg's `change-proof.v1` contract, with the second in the film where it is shown, so Ploeg and Unfold read it as their change proof |
 | `evidence.json` | every proof on both sides, with its steps, times and outcomes |
-| `proof.html` | the page to operate, one file without network: play or step through the change, open a request, put the old and the new run next to each other ([ADR-0014](../adrs/0014-one-replay-draws-the-page-and-the-film.md)); only when a browser test has a replay |
+| `proof.html` | the page to operate, one file without network: play or step through the change, open a request, put the old and the new run next to each other ([ADR-0014](../adrs/0014-one-replay-draws-the-page-and-the-film.md)); only when a browser test has a replay; its tab *Learn more* names the patterns and technologies in the change, each with a text and a source for a junior, a medior, a senior and a staff engineer |
 | `proof.mp4` | the film, 1920×1080, drawn from that page: the problem, the old and the new screen next to each other where they differ, its cause in the requests, the code, each criterion on the new code, the pattern when a rule knows it, the result. Without a replay it is cut from the recordings with ffmpeg; only when a recording shows a change |
 | `card.md`, `card.png` | the comment for the merge request and its picture, a still of the film with old next to new; the picture only when a browser test has a replay |
 | `film-sheet.png` | one still of every part of the film as it ends, to check the film without playing it |

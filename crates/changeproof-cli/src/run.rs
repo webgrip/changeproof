@@ -6,7 +6,7 @@ use changeproof_core::config::{Config, Film};
 use changeproof_core::evidence::{Evidence, Proof, Side};
 use changeproof_core::publish::own_words;
 use changeproof_core::story::{self, Sources};
-use changeproof_core::{card, film, guard, ploeg, report};
+use changeproof_core::{card, film, guard, learn, ploeg, report};
 
 use crate::{compose, served, stage, surfaces};
 
@@ -138,16 +138,18 @@ pub fn run(request: &Request) -> Result<(PathBuf, Ending)> {
             .find(|t| !t.is_empty())
             .unwrap_or_default(),
     };
-    let code = film::excerpts(&the_code(&repo, &config, &base, &head)?);
+    let diff = the_code(&repo, &config, &base, &head)?;
+    let code = film::excerpts(&diff);
+    let learn = learn::recognise(&film::changes(&diff), &film::changes(&git(&repo, &["diff", "-U0", "--no-color", &base, &head])?));
     let evidence = Evidence::new(base, head, proofs);
     std::fs::write(out.join("evidence.json"), serde_json::to_string_pretty(&evidence)? + "\n")?;
     std::fs::write(
         out.join("film.json"),
-        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code, "film": config.film }))? + "\n",
+        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code, "learn": learn, "film": config.film }))? + "\n",
     )?;
     let rendered = report::render(&evidence, &description);
     std::fs::write(out.join("report.md"), &rendered.markdown)?;
-    finish_film(&evidence, &description, &about, &code, &config.film, &out)?;
+    finish_film(&evidence, &description, &about, &code, &learn, &config.film, &out)?;
     clock.lap("compose");
 
     drop(before);
@@ -291,16 +293,17 @@ pub fn recompose(out: &Path, description: Option<&Path>, title: Option<&str>) ->
         why: if description.is_empty() { about.why } else { film::why(&description) },
         ticket: about.ticket,
     };
+    let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
+    let learn: Vec<learn::Found> = serde_json::from_value(saved["learn"].clone()).unwrap_or_else(|_| learn::recognise(&code, &[]));
     std::fs::write(
         out.join("film.json"),
-        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": saved["code"], "film": settings }))? + "\n",
+        serde_json::to_string_pretty(&serde_json::json!({ "about": about, "code": code, "learn": learn, "film": settings }))? + "\n",
     )?;
-    let code: Vec<film::Excerpt> = serde_json::from_value(saved["code"].clone()).unwrap_or_default();
     for made in ["proof.mp4", "proof.html", "story.json", "film-sheet.png", "card.png", "card.md"] {
         std::fs::remove_file(out.join(made)).ok();
     }
     std::fs::write(out.join("report.md"), report::render(&evidence, &description).markdown)?;
-    finish_film(&evidence, &description, &about, &code, &settings, out)?;
+    finish_film(&evidence, &description, &about, &code, &learn, &settings, out)?;
     std::fs::remove_dir_all(out.join(".work")).ok();
     compose::manifest(&evidence, out, &laps)
 }
@@ -313,6 +316,7 @@ fn finish_film(
     description: &str,
     about: &film::About,
     code: &[film::Excerpt],
+    learn: &[learn::Found],
     settings: &Film,
     out: &Path,
 ) -> Result<()> {
@@ -332,7 +336,8 @@ fn finish_film(
     let replays = stage::replays(out)?;
     let screens = stage::screens(&replays, out)?;
     let silent = std::collections::BTreeMap::new();
-    let from = Sources { description, about, code, texts: &texts, replays: &replays, screens: &screens, film: settings, spoken: &silent };
+    let from =
+        Sources { description, about, code, learn, texts: &texts, replays: &replays, screens: &screens, film: settings, spoken: &silent };
     let starts = match story::tell(evidence, &from) {
         Some(story) => stage::make(&story, &from, evidence, out)?,
         None => compose::video(&film::plan(evidence, description, about, code, &texts, &lengths), out)?,

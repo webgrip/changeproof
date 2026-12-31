@@ -1,0 +1,223 @@
+[[lesson]]
+id = "keep-what-was-typed"
+kind = "pattern"
+pattern = "keep-what-was-typed"
+name = { en = "Keep state when the page redraws", nl = "Toestand bewaren als de pagina opnieuw tekent" }
+what = { en = "A page that draws itself again must not lose what a person typed, opened or selected.", nl = "Een pagina die zichzelf opnieuw tekent, mag niet kwijtraken wat iemand typte, opende of koos." }
+junior = { en = "The text in a field lives in the page, not in your data. Replace the field and its text is gone. Find the line that draws the page again, and see what it replaces.", nl = "De tekst in een veld staat in de pagina, niet in je gegevens. Vervang je het veld, dan is de tekst weg. Zoek de regel die de pagina opnieuw tekent, en kijk wat die vervangt.", read = "React: State, a component's memory", link = "https://react.dev/learn/state-a-components-memory" }
+medior = { en = "Decide for each piece of state: keep it, or start again? Text stays during a refresh, but goes once the form is sent. Test both.", nl = "Beslis per stukje toestand: bewaren of opnieuw beginnen? Tekst blijft staan bij een verversing, maar gaat weg als het formulier is verstuurd. Test allebei.", read = "React: Preserving and Resetting State", link = "https://react.dev/learn/preserving-and-resetting-state" }
+senior = { en = "Look beyond the text: focus, cursor, scroll position and open sections get lost as well. And what if the server sends a newer value while someone is typing?", nl = "Kijk verder dan de tekst: ook focus, cursor, scrollpositie en opengeklapte delen raken kwijt. En wat als de server een nieuwere waarde stuurt terwijl iemand typt?", read = "React: Managing State", link = "https://react.dev/learn/managing-state" }
+staff = { en = "Is this solved once in the drawing code, or on every page again? Weigh your own drawing code against a library that updates only what changed: who maintains it, and what does it cost to switch?", nl = "Is dit één keer opgelost in de tekencode, of op elke pagina opnieuw? Weeg eigen tekencode af tegen een bibliotheek die alleen bijwerkt wat veranderde: wie onderhoudt het, en wat kost overstappen?", read = "Martin Fowler: GUI Architectures", link = "https://martinfowler.com/eaaDev/uiArchs.html" }
+
+[[lesson]]
+id = "idempotency"
+kind = "pattern"
+pattern = "idempotency"
+name = { en = "Idempotency", nl = "Idempotentie" }
+what = { en = "The same request, however often it comes, takes effect once.", nl = "Hetzelfde verzoek, hoe vaak ook, heeft één keer effect." }
+junior = { en = "An answer can get lost while the work was done. Whoever sends the request again must not pay twice. Find where the key is made and where it is checked.", nl = "Een antwoord kan kwijtraken terwijl het werk wel gedaan is. Wie het verzoek opnieuw stuurt, mag niet twee keer betalen. Zoek waar de sleutel wordt gemaakt en waar hij wordt nagekeken.", read = "MDN: Idempotent", link = "https://developer.mozilla.org/en-US/docs/Glossary/Idempotent" }
+medior = { en = "Make the key once per action, not once per attempt. Return the first answer again for a known key, and decide what a failed first try gives back.", nl = "Maak de sleutel één keer per actie, niet per poging. Geef bij een bekende sleutel het eerste antwoord terug, en beslis wat een mislukte eerste poging oplevert.", read = "MDN: Idempotency-Key", link = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Idempotency-Key" }
+senior = { en = "What happens when two requests with the same key arrive at the same moment? Saving the key and doing the work belong in one transaction.", nl = "Wat gebeurt er als twee verzoeken met dezelfde sleutel tegelijk binnenkomen? De sleutel bewaren en het werk doen horen in één transactie.", read = "AWS: Making retries safe with idempotent APIs", link = "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" }
+staff = { en = "Agree on it for every service in the chain: one that ignores the key undoes the rest. Set how long keys are kept, and who may retry.", nl = "Spreek het af voor elke dienst in de keten: één die de sleutel negeert, maakt de rest waardeloos. Leg vast hoe lang sleutels blijven, en wie opnieuw mag proberen.", read = "Google SRE: Addressing cascading failures", link = "https://sre.google/sre-book/addressing-cascading-failures/" }
+
+[[lesson]]
+id = "off-by-one"
+kind = "pattern"
+pattern = "off-by-one"
+name = { en = "Off-by-one error", nl = "Off-by-one-fout" }
+what = { en = "A count or a range that stops one too early or too late.", nl = "Een telling of reeks die één te vroeg of te laat stopt." }
+junior = { en = "Counting starts at 0, so the last item sits at length minus 1. Write out the first and the last step by hand.", nl = "Tellen begint bij 0, dus het laatste item staat op lengte min 1. Schrijf de eerste en de laatste stap met de hand uit.", read = "Wikipedia: Off-by-one error", link = "https://en.wikipedia.org/wiki/Off-by-one_error" }
+medior = { en = "Test the edges: nothing, one item, and the last item. Prefer a function over the whole list to an index you count yourself.", nl = "Test de randen: niets, één item, en het laatste item. Kies liever een functie over de hele lijst dan een teller die je zelf bijhoudt.", read = "Wikipedia: Boundary-value analysis", link = "https://en.wikipedia.org/wiki/Boundary-value_analysis" }
+senior = { en = "Choose one way to write ranges, such as start included and end excluded, and hold on to it for dates and pages too.", nl = "Kies één manier om reeksen te schrijven, zoals begin wel en eind niet, en houd die ook aan voor datums en pagina's.", read = "Dijkstra: Why numbering should start at zero", link = "https://www.cs.utexas.edu/~EWD/transcriptions/EWD08xx/EWD831.html" }
+staff = { en = "Which other places count the same thing on their own? Two systems with a different idea of the edge give two totals. Put the rule in one place.", nl = "Welke andere plekken tellen hetzelfde zelf nog eens? Twee systemen met een ander idee van de rand geven twee totalen. Zet de regel op één plek.", read = "Martin Fowler: Range", link = "https://martinfowler.com/eaaDev/Range.html" }
+
+[[lesson]]
+id = "retry"
+kind = "pattern"
+line = '(?i)\b(retry|retries|max_?attempts|backoff)\w*'
+name = { en = "Try again, with patience", nl = "Opnieuw proberen, met geduld" }
+what = { en = "A call that fails for a moment is tried again, with a longer wait each time.", nl = "Een aanroep die even mislukt, wordt opnieuw geprobeerd, met steeds een langere pauze." }
+junior = { en = "Networks fail for a moment all the time. Find how often this code tries, how long it waits, and what happens after the last try.", nl = "Een netwerk hapert voortdurend. Zoek hoe vaak deze code het probeert, hoe lang hij wacht, en wat er na de laatste poging gebeurt.", read = "Wikipedia: Exponential backoff", link = "https://en.wikipedia.org/wiki/Exponential_backoff" }
+medior = { en = "Only retry what can pass later: a timeout yes, a refused input no. Add some randomness to the wait, so that clients do not all return at once.", nl = "Probeer alleen opnieuw wat later kan lukken: een time-out wel, geweigerde invoer niet. Maak de pauze een beetje willekeurig, zodat niet iedereen tegelijk terugkomt.", read = "AWS: Timeouts, retries and backoff with jitter", link = "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" }
+senior = { en = "Is the call safe to do twice? And do layers multiply: three tries on three layers make 27 calls.", nl = "Mag deze aanroep twee keer gebeuren? En vermenigvuldigen de lagen zich: drie pogingen op drie lagen zijn 27 aanroepen.", read = "AWS: Making retries safe with idempotent APIs", link = "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" }
+staff = { en = "Retries make an outage bigger. Set a budget for the whole system, and choose the one layer that may retry.", nl = "Opnieuw proberen maakt een storing groter. Stel een budget in voor het hele systeem, en kies de ene laag die opnieuw mag proberen.", read = "Google SRE: Handling overload", link = "https://sre.google/sre-book/handling-overload/" }
+
+[[lesson]]
+id = "cache"
+kind = "pattern"
+line = '(?i)\bcache[-_]?control\b|\bstale-while-revalidate\b|\bmemoiz\w+|\b(set|put|get)_?cached?\b|\bcache\.(get|set|put|match)\('
+name = { en = "Caching", nl = "Caching" }
+what = { en = "An answer is kept, so that it does not have to be made or fetched again.", nl = "Een antwoord wordt bewaard, zodat het niet opnieuw gemaakt of opgehaald hoeft te worden." }
+junior = { en = "A cache is faster, but can be out of date. Find where the answer is stored, and what makes it disappear.", nl = "Een cache is sneller, maar kan verouderd zijn. Zoek waar het antwoord wordt bewaard, en waardoor het verdwijnt.", read = "MDN: Cache-Control", link = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control" }
+medior = { en = "Choose how old an answer may be, and check that the key holds everything the answer depends on, such as the language and the user.", nl = "Kies hoe oud een antwoord mag zijn, en kijk of in de sleutel alles zit waar het antwoord van afhangt, zoals de taal en de gebruiker.", read = "web.dev: Keeping things fresh with stale-while-revalidate", link = "https://web.dev/articles/stale-while-revalidate" }
+senior = { en = "What happens with an empty cache under full load? And can one user ever get the answer of another?", nl = "Wat gebeurt er met een lege cache op het drukste moment? En kan iemand ooit het antwoord van een ander krijgen?", read = "AWS: Caching challenges and strategies", link = "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" }
+staff = { en = "A system that cannot run without its cache has one more thing that can bring it down. Measure whether it is needed, or whether the source should be faster.", nl = "Een systeem dat niet zonder zijn cache kan, heeft er iets bij dat het kan platleggen. Meet of hij nodig is, of dat de bron sneller moet.", read = "Google SRE: Addressing cascading failures", link = "https://sre.google/sre-book/addressing-cascading-failures/" }
+
+[[lesson]]
+id = "dom"
+kind = "technology"
+files = '\.(m?js|jsx|ts|tsx|vue|svelte|html?)$'
+line = '\b(document|window)\.\w+|\b(querySelector(All)?|addEventListener|innerHTML|classList|replaceChildren|renderHtml)\b'
+name = { en = "JavaScript and the DOM", nl = "JavaScript en de DOM" }
+what = { en = "The DOM is the live version of the page. JavaScript reads it and changes it.", nl = "De DOM is de levende versie van de pagina. JavaScript leest en verandert die." }
+junior = { en = "Open the page, press F12 and find the element from this change. Change it in the console and see what happens.", nl = "Open de pagina, druk op F12 en zoek het element uit deze wijziging. Verander het in de console en kijk wat er gebeurt.", read = "MDN: DOM scripting introduction", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/DOM_scripting" }
+medior = { en = "Know when your code runs: a click, a timer and a network answer each wait for their turn. What if the answer comes after the element is gone?", nl = "Weet wanneer je code draait: een klik, een timer en een antwoord van het netwerk wachten elk op hun beurt. Wat als het antwoord komt als het element al weg is?", read = "MDN: JavaScript execution model", link = "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model" }
+senior = { en = "Every text that goes into the page as HTML must be escaped. And reading sizes while you change the page makes it slow.", nl = "Elke tekst die als HTML de pagina in gaat, moet onschadelijk gemaakt zijn. En maten opvragen terwijl je de pagina verandert, maakt hem traag.", read = "OWASP: Cross Site Scripting Prevention", link = "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" }
+staff = { en = "Where is the page made: on the server, in the browser, or both? That choice sets speed, cost and what a team must know for years.", nl = "Waar wordt de pagina gemaakt: op de server, in de browser, of allebei? Die keuze bepaalt jarenlang de snelheid, de kosten en wat een team moet kennen.", read = "web.dev: Rendering on the web", link = "https://web.dev/articles/rendering-on-the-web" }
+
+[[lesson]]
+id = "forms"
+kind = "technology"
+files = '\.(m?js|jsx|ts|tsx|vue|svelte|html?|php|twig|erb|tmpl)$'
+line = '(?i)<(form|input|select|textarea|label)\b|\b(textarea|FormData|onSubmit|checkValidity)\b|\baria-\w+='
+name = { en = "Forms and accessibility", nl = "Formulieren en toegankelijkheid" }
+what = { en = "A form asks a person for input. It must also work with only a keyboard or a screen reader.", nl = "Een formulier vraagt iemand om invoer. Het moet ook werken met alleen een toetsenbord of een schermlezer." }
+junior = { en = "Every field needs a label. Try the form from this change with only the Tab key and Enter.", nl = "Elk veld heeft een label nodig. Probeer het formulier uit deze wijziging met alleen Tab en Enter.", read = "MDN: Forms and buttons in HTML", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/HTML_forms" }
+medior = { en = "Say next to the field what is wrong and how to fix it, and keep what was typed when sending fails. The browser can check a lot by itself.", nl = "Zeg bij het veld wat er mis is en hoe je het oplost, en bewaar wat getypt is als versturen mislukt. De browser kan zelf al veel nakijken.", read = "MDN: Client-side form validation", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation" }
+senior = { en = "A check in the browser is a service, not a protection: the server must check again. Use ARIA only where plain HTML falls short.", nl = "Een controle in de browser is service, geen beveiliging: de server moet opnieuw kijken. Gebruik ARIA alleen waar gewone HTML tekortschiet.", read = "W3C: ARIA Authoring Practices Guide", link = "https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/" }
+staff = { en = "Accessibility per form does not last. Put it in shared components and in a check that runs on every change, and know which law and level apply to you.", nl = "Toegankelijkheid per formulier houdt geen stand. Zet het in gedeelde componenten en in een controle bij elke wijziging, en weet welke wet en welk niveau voor jullie gelden.", read = "W3C: WCAG 2 overview", link = "https://www.w3.org/WAI/standards-guidelines/wcag/" }
+
+[[lesson]]
+id = "css"
+kind = "technology"
+files = '\.(css|scss|sass|less)$'
+name = { en = "CSS", nl = "CSS" }
+what = { en = "CSS says how a page looks: colour, size and place.", nl = "CSS zegt hoe een pagina eruitziet: kleur, maat en plaats." }
+junior = { en = "Several rules can want something about the same element. Learn which one wins, and look it up in the browser with F12.", nl = "Meerdere regels kunnen iets willen van hetzelfde element. Leer welke wint, en zoek het op in de browser met F12.", read = "MDN: Handling conflicts", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/Handling_conflicts" }
+medior = { en = "Try the change on a narrow screen, with long words, and with text at 200 percent. Let the layout adapt instead of fixing sizes.", nl = "Probeer de wijziging op een smal scherm, met lange woorden, en met tekst op 200 procent. Laat de indeling meebewegen in plaats van maten vast te zetten.", read = "MDN: Responsive web design", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design" }
+senior = { en = "A stronger selector or !important wins today and costs tomorrow. Layers give the order without that fight.", nl = "Een sterkere selector of !important wint vandaag en kost morgen. Lagen regelen de volgorde zonder dat gevecht.", read = "MDN: Cascade layers", link = "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/Cascade_layers" }
+staff = { en = "Colours and sizes with a name, in one place, keep many screens the same. Decide who owns them and how a change reaches every product.", nl = "Kleuren en maten met een naam, op één plek, houden veel schermen gelijk. Beslis van wie ze zijn en hoe een wijziging elk product bereikt.", read = "Martin Fowler: Design Token-Based UI Architecture", link = "https://martinfowler.com/articles/design-token-based-ui-architecture.html" }
+
+[[lesson]]
+id = "http"
+kind = "technology"
+line = '''\bfetch\(|\baxios\b|\bhttp\.(Handle\w*|New\w*|Get|Post|Client|Request)\b|\breqwest\b|\brequests\.(get|post|put|patch|delete)\(|\bmethod:\s*['"](POST|PUT|PATCH|DELETE)|['"`](GET|POST|PUT|PATCH|DELETE)[ '"`]'''
+name = { en = "HTTP and APIs", nl = "HTTP en API's" }
+what = { en = "Programs talk over HTTP: a request goes out, an answer with a status code comes back.", nl = "Programma's praten via HTTP: een verzoek gaat heen, een antwoord met een statuscode komt terug." }
+junior = { en = "Learn what GET and POST do, and what 200, 400 and 500 mean. Look at the requests of this change in the film or in the network tab.", nl = "Leer wat GET en POST doen, en wat 200, 400 en 500 betekenen. Bekijk de verzoeken van deze wijziging in de film of in het netwerktabblad.", read = "MDN: Overview of HTTP", link = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview" }
+medior = { en = "Handle every answer: slow, refused, broken and none at all. Pick the method that says whether a request may be repeated.", nl = "Vang elk antwoord op: traag, geweigerd, kapot en helemaal geen. Kies de methode die zegt of een verzoek herhaald mag worden.", read = "MDN: HTTP request methods", link = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods" }
+senior = { en = "Who else uses this API? A field that disappears breaks a client you do not see. Check too who may ask for this data.", nl = "Wie gebruikt deze API nog meer? Een veld dat verdwijnt, breekt een programma dat je niet ziet. Kijk ook wie deze gegevens mag opvragen.", read = "OWASP: API Security Top 10", link = "https://api-security.owasp.org/editions/2023/en/0x11-t10/" }
+staff = { en = "An API is a promise between teams. Agree on how it may grow, how long the old form lives, and what happens when the other side is down.", nl = "Een API is een belofte tussen teams. Spreek af hoe hij mag groeien, hoe lang de oude vorm blijft, en wat er gebeurt als de andere kant plat ligt.", read = "Google: API Improvement Proposals", link = "https://google.aip.dev/180" }
+
+[[lesson]]
+id = "sql"
+kind = "technology"
+files = '\.sql$|(?i)migrations?/'
+name = { en = "SQL and migrations", nl = "SQL en migraties" }
+what = { en = "SQL asks a database for data. A migration changes the shape of that database.", nl = "SQL vraagt gegevens op uit een database. Een migratie verandert de vorm van die database." }
+junior = { en = "Read the migration as a story: which table, which column, and what do the rows that are already there get?", nl = "Lees de migratie als een verhaal: welke tabel, welke kolom, en wat krijgen de rijen die er al staan?", read = "PostgreSQL: Tutorial", link = "https://www.postgresql.org/docs/current/tutorial-sql.html" }
+medior = { en = "Let the database tell how it finds the rows. A query that is quick on ten rows can be slow on ten million.", nl = "Laat de database vertellen hoe hij de rijen vindt. Een vraag die snel is op tien rijen, kan traag zijn op tien miljoen.", read = "PostgreSQL: Using EXPLAIN", link = "https://www.postgresql.org/docs/current/using-explain.html" }
+senior = { en = "Which lock does this take on a busy table, and for how long? What do two transactions at the same moment see of each other?", nl = "Welk slot zet dit op een drukke tabel, en hoe lang? Wat zien twee transacties op hetzelfde moment van elkaar?", read = "PostgreSQL: Explicit locking", link = "https://www.postgresql.org/docs/current/explicit-locking.html" }
+staff = { en = "Old and new code run next to each other during a release. Split the change: add first, move the data, remove later. And who else reads this table?", nl = "Oude en nieuwe code draaien tijdens een release naast elkaar. Knip de wijziging op: eerst toevoegen, dan de gegevens overzetten, later weghalen. En wie leest deze tabel nog meer?", read = "Martin Fowler: Parallel Change", link = "https://martinfowler.com/bliki/ParallelChange.html" }
+
+[[lesson]]
+id = "typescript"
+kind = "technology"
+files = '\.(ts|tsx|mts|cts)$'
+name = { en = "TypeScript", nl = "TypeScript" }
+what = { en = "TypeScript is JavaScript that says what kind of value something is, and checks it before the code runs.", nl = "TypeScript is JavaScript die zegt wat voor waarde iets is, en dat nakijkt voordat de code draait." }
+junior = { en = "Read the types first: they tell what goes in and what comes out. Hover over a name in your editor to see its type.", nl = "Lees eerst de types: die vertellen wat erin gaat en wat eruit komt. Houd je muis in je editor op een naam om het type te zien.", read = "TypeScript: Everyday types", link = "https://www.typescriptlang.org/docs/handbook/2/everyday-types.html" }
+medior = { en = "Let a check in the code narrow the type, instead of claiming it with 'as'. Look for 'any' in this change: there the checking stops.", nl = "Laat een controle in de code het type kleiner maken, in plaats van het te beweren met 'as'. Zoek 'any' in deze wijziging: daar houdt het nakijken op.", read = "TypeScript: Narrowing", link = "https://www.typescriptlang.org/docs/handbook/2/narrowing.html" }
+senior = { en = "Types are gone when the code runs. Data from outside must be checked at the border. Can the types make a wrong state impossible?", nl = "Types zijn weg als de code draait. Gegevens van buiten moet je aan de grens nakijken. Kunnen de types een foute toestand onmogelijk maken?", read = "TypeScript: Do's and don'ts", link = "https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html" }
+staff = { en = "In a large repository types also draw borders between teams. Watch the build time, and choose which types are a contract and which are not.", nl = "In een grote repository trekken types ook grenzen tussen teams. Let op de bouwtijd, en kies welke types een afspraak zijn en welke niet.", read = "TypeScript: Project references", link = "https://www.typescriptlang.org/docs/handbook/project-references.html" }
+
+[[lesson]]
+id = "rust"
+kind = "technology"
+files = '\.rs$'
+name = { en = "Rust", nl = "Rust" }
+what = { en = "Rust checks before the program runs that memory is used safely.", nl = "Rust kijkt voordat het programma draait na of het geheugen veilig wordt gebruikt." }
+junior = { en = "Every value has one owner. Find an & in this change and ask: who owns this value, and who only looks at it?", nl = "Elke waarde heeft één eigenaar. Zoek een & in deze wijziging en vraag: van wie is deze waarde, en wie kijkt er alleen naar?", read = "The Rust Book: Ownership", link = "https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html" }
+medior = { en = "An error is a value you pass on. Look for unwrap and expect: may the program really stop there?", nl = "Een fout is een waarde die je doorgeeft. Zoek unwrap en expect: mag het programma daar echt stoppen?", read = "The Rust Book: Error handling", link = "https://doc.rust-lang.org/book/ch09-00-error-handling.html" }
+senior = { en = "Can the types make a wrong call impossible? Hold the public functions of this change next to the checklist.", nl = "Kunnen de types een foute aanroep onmogelijk maken? Leg de openbare functies uit deze wijziging naast de lijst.", read = "Rust API Guidelines: Checklist", link = "https://rust-lang.github.io/api-guidelines/checklist.html" }
+staff = { en = "How crates are split sets the build time and what may depend on what. Which public parts can you still change without breaking others?", nl = "De verdeling in crates bepaalt de bouwtijd en wat van wat mag afhangen. Welke openbare delen kun je nog veranderen zonder anderen te breken?", read = "The Cargo Book: Workspaces", link = "https://doc.rust-lang.org/cargo/reference/workspaces.html" }
+
+[[lesson]]
+id = "go"
+kind = "technology"
+files = '\.go$'
+name = { en = "Go", nl = "Go" }
+what = { en = "Go is a small language for servers and tools, with doing many things at once built in.", nl = "Go is een kleine taal voor servers en gereedschap, waarin veel dingen tegelijk doen is ingebouwd." }
+junior = { en = "A function gives its error back as a value. Follow one 'if err != nil' in this change: who gets to see that error?", nl = "Een functie geeft haar fout terug als waarde. Volg één 'if err != nil' in deze wijziging: wie krijgt die fout te zien?", read = "Go: A Tour of Go", link = "https://go.dev/tour/" }
+medior = { en = "Keep interfaces small and put them with whoever uses them. Give an error the context that helps the reader of the log.", nl = "Houd interfaces klein en zet ze bij wie ze gebruikt. Geef een fout de context mee waar de lezer van het log iets aan heeft.", read = "Effective Go", link = "https://go.dev/doc/effective_go" }
+senior = { en = "Every goroutine needs a way to stop. Who cancels it, and what happens to the work that is halfway?", nl = "Elke goroutine heeft een manier nodig om te stoppen. Wie breekt hem af, en wat gebeurt er met half werk?", read = "Go: Pipelines and cancellation", link = "https://go.dev/blog/pipelines" }
+staff = { en = "Correct on one machine is not yet correct. Know what the memory model promises, and choose where one process ends and the next begins.", nl = "Goed op één machine is nog niet goed. Weet wat het geheugenmodel belooft, en kies waar het ene proces ophoudt en het volgende begint.", read = "The Go Memory Model", link = "https://go.dev/ref/mem" }
+
+[[lesson]]
+id = "python"
+kind = "technology"
+files = '\.py$'
+name = { en = "Python", nl = "Python" }
+what = { en = "Python is a readable language, much used for data, tools and servers.", nl = "Python is een leesbare taal, veel gebruikt voor data, gereedschap en servers." }
+junior = { en = "Copy a function from this change into the Python prompt and call it with your own values.", nl = "Zet een functie uit deze wijziging in de Python-prompt en roep hem aan met je eigen waarden.", read = "Python: Tutorial", link = "https://docs.python.org/3/tutorial/index.html" }
+medior = { en = "Type hints say what a function expects. Python does not check them while running, a tool does. Are they in this change?", nl = "Typehints zeggen wat een functie verwacht. Python kijkt ze niet na tijdens het draaien, een los programma wel. Staan ze in deze wijziging?", read = "Python: typing", link = "https://docs.python.org/3/library/typing.html" }
+senior = { en = "One slow call in async code holds up everything else. Find what waits, and what blocks.", nl = "Eén trage aanroep in async-code houdt al het andere op. Zoek wat wacht, en wat blokkeert.", read = "Python: A conceptual overview of asyncio", link = "https://docs.python.org/3/howto/a-conceptual-overview-of-asyncio.html" }
+staff = { en = "Threads, processes or async: the choice sets how far this scales. Newer versions can run without the global lock. Do your packages support that?", nl = "Threads, processen of async: die keuze bepaalt hoe ver dit meegroeit. Nieuwere versies kunnen zonder het globale slot. Kunnen jullie pakketten dat aan?", read = "Python: Free threading", link = "https://docs.python.org/3.14/howto/free-threading-python.html" }
+
+[[lesson]]
+id = "php"
+kind = "technology"
+files = '\.php$'
+name = { en = "PHP", nl = "PHP" }
+what = { en = "PHP makes pages and answers on the server, starting fresh for every request.", nl = "PHP maakt pagina's en antwoorden op de server, en begint bij elk verzoek opnieuw." }
+junior = { en = "Follow one request: which file starts, what does it read, and what does it send back?", nl = "Volg één verzoek: welk bestand begint, wat leest het, en wat stuurt het terug?", read = "PHP: A simple tutorial", link = "https://www.php.net/manual/en/tutorial.php" }
+medior = { en = "Give arguments and return values a type, and turn on strict types. Then a mistake shows up where it is made.", nl = "Geef argumenten en antwoorden een type, en zet strict types aan. Dan zie je een fout op de plek waar hij gemaakt wordt.", read = "PHP: Type declarations", link = "https://www.php.net/manual/en/language.types.declarations.php" }
+senior = { en = "Never paste input into a query or a page. Bind it, and escape it where it is shown.", nl = "Plak nooit invoer in een query of een pagina. Bind hem, en maak hem onschadelijk op de plek waar hij getoond wordt.", read = "OWASP: SQL Injection Prevention", link = "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" }
+staff = { en = "Every version stops at a known date. Plan upgrades as normal work, and know what each request costs to start.", nl = "Elke versie stopt op een bekende datum. Plan upgrades als gewoon werk, en weet wat het starten van elk verzoek kost.", read = "PHP: Supported versions", link = "https://www.php.net/supported-versions.php" }
+
+[[lesson]]
+id = "github-actions"
+kind = "technology"
+files = '^\.github/(workflows|actions)/.*\.ya?ml$|(^|/)action\.ya?ml$'
+name = { en = "GitHub Actions", nl = "GitHub Actions" }
+what = { en = "A workflow is a list of steps that GitHub runs by itself, for example on every change.", nl = "Een workflow is een lijst stappen die GitHub vanzelf uitvoert, bijvoorbeeld bij elke wijziging." }
+junior = { en = "Read from 'on' to 'jobs' to 'steps': when does it start, on which machine, and what happens? Then open one run and read its log.", nl = "Lees van 'on' naar 'jobs' naar 'steps': wanneer begint het, op welke machine, en wat gebeurt er? Open daarna één run en lees het log.", read = "GitHub: Workflow syntax", link = "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" }
+medior = { en = "Do not copy steps between workflows: share them. Look at what runs next to each other and what waits.", nl = "Kopieer geen stappen tussen workflows: deel ze. Kijk wat naast elkaar draait en wat wacht.", read = "GitHub: Reuse workflows", link = "https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows" }
+senior = { en = "Code from a stranger must never run next to a secret. Give each job only the rights it needs, and pin actions to a full commit.", nl = "Code van een vreemde mag nooit naast een geheim draaien. Geef elke job alleen de rechten die hij nodig heeft, en zet acties vast op een volledige commit.", read = "GitHub: Secure use", link = "https://docs.github.com/en/actions/reference/security/secure-use" }
+staff = { en = "Replace stored keys with short-lived ones that belong to one job. Whoever can change a workflow can often reach production: who is that?", nl = "Vervang bewaarde sleutels door kortlopende die bij één job horen. Wie een workflow kan veranderen, kan vaak ook bij productie: wie is dat?", read = "GitHub: OpenID Connect", link = "https://docs.github.com/en/actions/concepts/security/openid-connect" }
+
+[[lesson]]
+id = "containers"
+kind = "technology"
+files = '(^|/)(Dockerfile|Containerfile)[^/]*$|\.Dockerfile$|(^|/)(docker-)?compose[^/]*\.ya?ml$'
+name = { en = "Containers", nl = "Containers" }
+what = { en = "A container packs a program with everything it needs, so that it runs the same everywhere.", nl = "Een container verpakt een programma met alles wat het nodig heeft, zodat het overal hetzelfde draait." }
+junior = { en = "Each line of the file makes a layer. Build it twice, and see which steps are skipped the second time.", nl = "Elke regel van het bestand maakt een laag. Bouw hem twee keer, en kijk welke stappen de tweede keer worden overgeslagen.", read = "Docker: What is a container?", link = "https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/" }
+medior = { en = "Build in one stage and run in another, so that tools do not end up in the final image. Put what changes most at the end.", nl = "Bouw in de ene fase en draai in de andere, zodat gereedschap niet in het eindresultaat zit. Zet wat het vaakst verandert achteraan.", read = "Docker: Multi-stage builds", link = "https://docs.docker.com/get-started/docker-concepts/building-images/multi-stage-builds/" }
+senior = { en = "Does it run as an ordinary user? Is the base image pinned, and who updates it? A secret in one layer stays there.", nl = "Draait hij als gewone gebruiker? Staat de basis vast op een versie, en wie werkt die bij? Een geheim in één laag blijft daar staan.", read = "Docker: Building best practices", link = "https://docs.docker.com/build/building/best-practices/" }
+staff = { en = "Can you prove what is in the image and who built it? That proof is only worth something if a check asks for it before release.", nl = "Kun je bewijzen wat er in de image zit en wie hem bouwde? Dat bewijs is pas iets waard als een controle er voor de release om vraagt.", read = "Docker: Build attestations", link = "https://docs.docker.com/build/metadata/attestations/" }
+
+[[lesson]]
+id = "kubernetes"
+kind = "technology"
+files = '\.ya?ml$'
+line = '^\s*(apiVersion:\s*\S+|kind:\s*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|HelmRelease|Kustomization))\s*$'
+name = { en = "Kubernetes", nl = "Kubernetes" }
+what = { en = "You write down what should run. Kubernetes keeps working until that is so.", nl = "Je schrijft op wat er moet draaien. Kubernetes werkt door tot het zo is." }
+junior = { en = "Read 'kind' first: it says what the file makes. Then find the image and the number of copies.", nl = "Lees eerst 'kind': dat zegt wat het bestand maakt. Zoek daarna de image en het aantal kopieën.", read = "Kubernetes: Overview", link = "https://kubernetes.io/docs/concepts/overview/" }
+medior = { en = "Probes say when a copy may get traffic and when it must restart. A wrong one turns a slow moment into an outage.", nl = "Probes zeggen wanneer een kopie verkeer mag krijgen en wanneer hij opnieuw moet starten. Een verkeerde maakt van een traag moment een storing.", read = "Kubernetes: Probes", link = "https://kubernetes.io/docs/concepts/workloads/pods/probes/" }
+senior = { en = "What happens to requests in progress when a copy stops? Follow a pod from start to end, and check that enough copies stay up.", nl = "Wat gebeurt er met lopende verzoeken als een kopie stopt? Volg een pod van begin tot eind, en kijk of er genoeg kopieën blijven draaien.", read = "Kubernetes: Pod lifecycle", link = "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" }
+staff = { en = "How far apart must teams or customers be: a namespace, a node or their own cluster? Each step costs more and leaks less.", nl = "Hoe ver moeten teams of klanten uit elkaar staan: een namespace, een node of een eigen cluster? Elke stap kost meer en lekt minder.", read = "Kubernetes: Multi-tenancy", link = "https://kubernetes.io/docs/concepts/security/multi-tenancy/" }
+
+[[lesson]]
+id = "browser-tests"
+kind = "technology"
+tests = true
+line = '@playwright/test|\bpage\.(goto|getBy\w+|locator)\('
+name = { en = "Browser tests", nl = "Browsertests" }
+what = { en = "A test uses the page as a person would. This film was made from that test.", nl = "Een test gebruikt de pagina zoals een mens dat doet. Deze film is van die test gemaakt." }
+junior = { en = "Read the steps of the test next to the film: every step is one action or one check. Change one expected text and watch it fail.", nl = "Lees de stappen van de test naast de film: elke stap is één handeling of één controle. Verander één verwachte tekst en zie hem falen.", read = "Playwright: Writing tests", link = "https://playwright.dev/docs/writing-tests" }
+medior = { en = "Find elements the way people do, by label or role, and never by their place in the code. Wait for something to appear, not for a number of seconds.", nl = "Zoek elementen zoals mensen dat doen, op label of rol, en nooit op hun plek in de code. Wacht tot iets verschijnt, niet een aantal seconden.", read = "Playwright: Best practices", link = "https://playwright.dev/docs/best-practices" }
+senior = { en = "Does the test fail on the old code? If not, it proves nothing about this change. Keep tests apart, so that one cannot break another.", nl = "Faalt de test op de oude code? Zo niet, dan bewijst hij niets over deze wijziging. Houd tests los van elkaar, zodat de ene de andere niet kan breken.", read = "Playwright: Isolation", link = "https://playwright.dev/docs/browser-contexts" }
+staff = { en = "Browser tests are slow and say little about where a fault is. Choose what deserves one, and what a smaller test proves just as well.", nl = "Browsertests zijn traag en zeggen weinig over waar een fout zit. Kies wat er een verdient, en wat een kleinere test net zo goed bewijst.", read = "Martin Fowler: The Practical Test Pyramid", link = "https://martinfowler.com/articles/practical-test-pyramid.html" }
+
+[[lesson]]
+id = "reading-a-change"
+kind = "technology"
+otherwise = true
+name = { en = "Reading a change", nl = "Een wijziging lezen" }
+what = { en = "No rule knows the technology in this change yet. Reading changes well always helps.", nl = "Geen regel kent de techniek in deze wijziging nog. Goed wijzigingen lezen helpt altijd." }
+junior = { en = "Start with why, then the test, then the code. Write down every question you have: asking them is a review too.", nl = "Begin met waarom, dan de test, dan de code. Schrijf elke vraag op: vragen stellen is ook een review.", read = "Google: How to do a code review", link = "https://google.github.io/eng-practices/review/reviewer/" }
+medior = { en = "Look for what is not there: the case without a test, the error nobody handles.", nl = "Zoek wat er niet staat: het geval zonder test, de fout die niemand opvangt.", read = "Google: What to look for in a code review", link = "https://google.github.io/eng-practices/review/reviewer/looking-for.html" }
+senior = { en = "Does this make the whole better, also when it is not perfect? Say which remarks must be solved and which are taste.", nl = "Wordt het geheel hier beter van, ook als het niet perfect is? Zeg welke opmerkingen opgelost moeten worden en welke smaak zijn.", read = "Google: The standard of code review", link = "https://google.github.io/eng-practices/review/reviewer/standard.html" }
+staff = { en = "Would a rule, a check or a smaller step have made this review unnecessary? Improve the way of working, not only this change.", nl = "Had een regel, een controle of een kleinere stap deze review overbodig gemaakt? Verbeter de manier van werken, niet alleen deze wijziging.", read = "Google: Small changes", link = "https://google.github.io/eng-practices/review/developer/small-cls.html" }

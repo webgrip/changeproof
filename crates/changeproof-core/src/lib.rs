@@ -10,6 +10,7 @@ pub mod glob;
 pub mod guard;
 pub mod hurl;
 pub mod junit;
+pub mod learn;
 pub mod patterns;
 pub mod ploeg;
 pub mod publish;

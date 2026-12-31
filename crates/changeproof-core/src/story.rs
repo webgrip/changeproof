@@ -7,6 +7,7 @@ use crate::config::{Film, Language};
 use crate::criteria;
 use crate::evidence::{Evidence, Outcome, Proof, Side, Surface};
 use crate::film::{About, Excerpt, reading_seconds};
+use crate::learn::{self, Found, Lesson};
 use crate::patterns::{self, Note, Pattern};
 use crate::ploeg;
 use crate::replay::{Call, Replay};
@@ -33,6 +34,8 @@ pub struct Story {
     pub criteria: Vec<Criterion>,
     pub scenes: Vec<Scene>,
     pub seconds: f64,
+    /// What the change can teach, for the page alone.
+    pub lessons: Vec<Lesson>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -148,6 +151,8 @@ pub struct Sources<'a> {
     pub description: &'a str,
     pub about: &'a About,
     pub code: &'a [Excerpt],
+    /// The lessons the whole change calls for.
+    pub learn: &'a [Found],
     /// The API exchanges, by their media path.
     pub texts: &'a BTreeMap<String, String>,
     /// The replays, by their path in the package.
@@ -221,7 +226,8 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
             scenes.extend(teller.cause(replay, now));
         }
     }
-    let pattern = patterns::recognise(from.code, from.film.language);
+    let pattern = patterns::recognise(from.code, from.film.language)
+        .or_else(|| from.learn.iter().find_map(|f| patterns::called(&f.id, from.code, from.film.language)));
     scenes.extend(from.code.iter().enumerate().map(|(k, e)| teller.code(k, e, pattern.as_ref())));
     let mut done = Vec::new();
     for (i, shot) in shots.iter().enumerate() {
@@ -264,6 +270,7 @@ pub fn tell(evidence: &Evidence, from: &Sources<'_>) -> Option<Story> {
         criteria: rows,
         scenes,
         seconds: round(clock),
+        lessons: learn::teach(from.learn, from.film.language),
     })
 }
 
@@ -788,6 +795,7 @@ mod tests {
                 description: &description,
                 about: &about,
                 code: &code,
+                learn: &[],
                 texts: &texts,
                 replays,
                 screens: if differ { &screens } else { &none },
@@ -825,6 +833,28 @@ mod tests {
         assert_eq!((contrast.was.as_str(), contrast.now.as_str()), ("Expected “1”, the page showed “2”", "There is one order"));
         assert_eq!(story.starts(), [(CRITERION.to_owned(), story.scenes[4].start)]);
         assert_eq!(story.telling(), Some(story.scenes[1].start + story.scenes[1].seconds - 0.2));
+    }
+
+    #[test]
+    fn a_pattern_outside_the_shown_lines_still_gets_its_lesson() {
+        let none = BTreeMap::new();
+        let evidence =
+            Evidence::new("a".into(), "b".into(), vec![proof(Side::Before, Outcome::Failed), proof(Side::After, Outcome::Passed)]);
+        let learn = [Found { id: "off-by-one".into(), file: "src/total.js".into(), line: "-prices.slice(0, -1)".into() }];
+        let from = Sources {
+            description: "",
+            about: &About::default(),
+            code: &[],
+            learn: &learn,
+            texts: &BTreeMap::new(),
+            replays: &both(),
+            screens: &none,
+            film: &Film::default(),
+            spoken: &BTreeMap::new(),
+        };
+        let story = tell(&evidence, &from).unwrap();
+        assert!(story.scenes.iter().any(|s| matches!(&s.what, What::Pattern(p) if p.name == "Off-by-one error")));
+        assert_eq!(story.lessons.len(), 1);
     }
 
     #[test]

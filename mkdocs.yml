@@ -19,6 +19,7 @@ nav:
       - Prove a web change: how-to/prove-a-web-change.md
       - Run it in CI: how-to/run-in-ci.md
       - Try it on an existing merge request: how-to/try-on-an-existing-merge-request.md
+      - Add a lesson: how-to/add-a-lesson.md
       - Contribute: how-to/contribute.md
   - Research:
       - "Prior art (2026-12-30)": research/2026-12-30-mr-video-proof-landscape.md

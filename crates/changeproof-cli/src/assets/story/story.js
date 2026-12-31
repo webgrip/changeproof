@@ -380,11 +380,12 @@
 
   function operate() {
     const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-    const names = { play: say('Play', 'Afspelen'), back: say('Previous step', 'Vorige stap'), next: say('Next step', 'Volgende stap'), seek: say('Place in the film', 'Plaats in de film'), rate: say('Speed', 'Snelheid'), sound: say('Sound', 'Geluid'), play2: say('Play', 'Afspelen'), seek2: say('Place in the recording', 'Plaats in de opname'), rate2: say('Speed', 'Snelheid'), which: say('Criterion', 'Punt'), shut: say('Close', 'Sluiten'), chapters: say('Chapters', 'Hoofdstukken'), steps: say('Steps in this chapter', 'Stappen in dit hoofdstuk') };
+    const names = { play: say('Play', 'Afspelen'), back: say('Previous step', 'Vorige stap'), next: say('Next step', 'Volgende stap'), seek: say('Place in the film', 'Plaats in de film'), rate: say('Speed', 'Snelheid'), sound: say('Sound', 'Geluid'), play2: say('Play', 'Afspelen'), seek2: say('Place in the recording', 'Plaats in de opname'), rate2: say('Speed', 'Snelheid'), which: say('Criterion', 'Punt'), shut: say('Close', 'Sluiten'), levels: say('Your level', 'Jouw niveau'), chapters: say('Chapters', 'Hoofdstukken'), steps: say('Steps in this chapter', 'Stappen in dit hoofdstuk') };
     for (const [id, name] of Object.entries(names)) $(id).setAttribute('aria-label', name);
     document.querySelector('h1').textContent = STORY.title;
     $('tab-film').textContent = say('The film', 'De film');
     $('tab-compare').textContent = say('Before next to now', 'Eerst naast nu');
+    $('tab-learn').textContent = say('Learn more', 'Verder leren');
     $('start').lastElementChild.textContent = say('Play', 'Speel af');
     document.querySelector('.same span').textContent = say('The same test, on the old and the new code.', 'Dezelfde test, op de oude en de nieuwe code.');
     document.querySelector('footer').textContent = say('Made by changeproof from this change\'s own tests. Tap a step, a request or a criterion to go there.', 'Gemaakt door changeproof uit de eigen tests van deze wijziging. Tik op een stap, een verzoek of een punt om erheen te gaan.');
@@ -528,29 +529,57 @@
     };
     let paintPair = null;
     const begin = () => Promise.all(ready).then(() => { if (!$('compare').hidden) { pair.go(0); pair.start(); } });
-    const open = (compare) => {
+    const LEVELS = [
+      ['Junior', say('What is it, and where do I see it in this change?', 'Wat is het, en waar zie ik het in deze wijziging?')],
+      ['Medior', say('How do I use it well myself?', 'Hoe gebruik ik het zelf goed?')],
+      ['Senior', say('Where does it go wrong, and what do I weigh?', 'Waar gaat het mis, en wat weeg ik af?')],
+      ['Staff+', say('What does it mean for the whole system and for other teams?', 'Wat betekent het voor het hele systeem en voor andere teams?')],
+    ];
+    const teach = () => {
+      document.querySelector('.made').textContent = say('What was used in this change, and where to read on.', 'Wat er in deze wijziging is gebruikt, en waar je verder leest.');
+      const cards = STORY.lessons.map((lesson) => {
+        const card = h('article', lesson.kind, $('lessons'), `<small>${lesson.kind === 'pattern' ? say('Pattern', 'Patroon') : say('Technology', 'Techniek')}</small><h2>${plain(lesson.name)}</h2><p>${plain(lesson.what)}</p>`);
+        if (lesson.file) h('figure', '', card, `<figcaption>${plain(lesson.file)}</figcaption><code class="${lesson.line[0] === '-' ? 'gone' : 'come'}">${plain(lesson.line)}</code>`);
+        return { lesson, told: h('div', 'told', card) };
+      });
+      const choose = (level) => {
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === level));
+        $('aim').textContent = LEVELS[level][1];
+        for (const { lesson, told } of cards) {
+          const { text, read, link } = lesson.levels[level];
+          told.innerHTML = `<p>${plain(text)}</p><a href="${plain(link)}" target="_blank" rel="noopener">${plain(read)}</a>`;
+        }
+      };
+      const buttons = LEVELS.map(([name], i) => { const b = h('button', '', $('levels'), name); b.addEventListener('click', () => choose(i)); return b; });
+      choose(0);
+    };
+    let taught = false;
+    const VIEWS = ['film', 'compare', 'learn'];
+    const open = (tab) => {
       film.stop();
-      $('film').hidden = compare;
-      $('compare').hidden = !compare;
-      $('tab-film').setAttribute('aria-selected', !compare);
-      $('tab-compare').setAttribute('aria-selected', compare);
-      if (compare) {
+      for (const name of VIEWS) { $(name).hidden = name !== tab; $(`tab-${name}`).setAttribute('aria-selected', name === tab); }
+      if (tab !== 'compare') pair?.stop();
+      if (tab === 'compare') {
         document.body.className = 'g-before';
         paintPair ??= build();
         pair ??= player({ button: $('play2'), end: () => span, rate: $('rate2'), draw: (t) => paintPair(t) });
         begin();
-      } else { pair?.stop(); chapter = -1; draw(film.at()); }
+      } else if (tab === 'learn') {
+        document.body.className = 'g-pattern';
+        if (!taught) teach();
+        taught = true;
+      } else { chapter = -1; draw(film.at()); }
     };
+    $('tab-learn').hidden = !STORY.lessons.length;
     $('which').addEventListener('change', () => { pair.stop(); paintPair = build(); begin(); });
     $('play2').addEventListener('click', () => pair.toggle());
     $('seek2').addEventListener('input', () => { const to = Number($('seek2').value); pair.stop(); pair.go(to); });
-    $('tab-film').addEventListener('click', () => open(false));
-    $('tab-compare').addEventListener('click', () => open(true));
+    for (const name of VIEWS) $(`tab-${name}`).addEventListener('click', () => open(name));
     addEventListener('keydown', (event) => {
       if ($('detail').open || event.target.closest('select, input') || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === ' ' && !event.target.closest('button, a')) { event.preventDefault(); if ($('compare').hidden) { wake(); film.toggle(); } else pair.toggle(); }
-      if ($('compare').hidden && event.key === 'ArrowRight') $('next').click();
-      if ($('compare').hidden && event.key === 'ArrowLeft') $('back').click();
+      if (event.key === ' ' && $('learn').hidden && !event.target.closest('button, a')) { event.preventDefault(); if ($('compare').hidden) { wake(); film.toggle(); } else pair.toggle(); }
+      if (!$('film').hidden && event.key === 'ArrowRight') $('next').click();
+      if (!$('film').hidden && event.key === 'ArrowLeft') $('back').click();
     });
     new ResizeObserver(() => { $('stage').style.transform = `scale(${$('screen').clientWidth / 1920})`; }).observe($('screen'));
     window.ready.then(() => draw(0));

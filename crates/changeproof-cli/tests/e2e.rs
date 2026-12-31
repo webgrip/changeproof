@@ -184,6 +184,9 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     let page = read(&package.join("proof.html"));
     assert!(page.contains("connect-src 'none'") || page.contains("default-src 'none'"), "the page may not reach the network");
     let story = read(&package.join("story.json"));
+    let told: serde_json::Value = serde_json::from_str(&story).unwrap();
+    let lessons = told["lessons"].as_array().unwrap();
+    assert!(!lessons.is_empty() && lessons.iter().all(|l| l["levels"].as_array().is_some_and(|v| v.len() == 4)), "{lessons:?}");
     for said in ["Off-by-one error", "server.mjs", "A single item costs what its price says"] {
         assert!(story.contains(said), "{said}\n{story}");
     }
@@ -191,7 +194,7 @@ fn a_shop_fix_is_shown_in_the_browser_in_a_scenario_by_the_api_and_on_screen() {
     for kept in ["\"dark\":false", "Add Coffee mug", "GET /api/total"] {
         assert!(replay.contains(kept), "the replay lost {kept}");
     }
-    assert!(!story.contains("cart.mjs"), "the proof itself is not the change");
+    assert!(!told["scenes"].to_string().contains("cart.mjs"), "the proof itself is not the change");
     for side in ["before", "after"] {
         assert!(package.join(side).join("web/specs-the-cart-total-includes-every-item.replay.json").exists(), "{side}");
     }
